@@ -17,7 +17,8 @@ service cloud.firestore {
       allow write: if signedIn() && me() == uid;
     }
     match /comments/{uid} {
-      allow read: if signedIn() && (me() == uid || linked(uid, me()) || linked(me(), uid));
+      // Only the author's own grant counts: anyone can create a connection under their own name.
+      allow read: if signedIn() && (me() == uid || linked(uid, me()));
       allow write: if signedIn() && me() == uid;
     }
     // An invite is a long random code; knowing it is what lets someone connect.
