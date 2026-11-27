@@ -11,10 +11,13 @@ mkdirSync(out, { recursive: true })
 
 const r = await build({
   entryPoints: [web ? 'src/web/main.tsx' : 'src/main.tsx'], bundle: true, minify: true, format: web ? 'esm' : 'iife', target: ['es2020', 'safari15'],
-  jsx: 'automatic', jsxImportSource: 'preact', write: false, legalComments: 'none',
-  define: { __EMULATOR__: emulator ? 'true' : 'false' },
+  jsx: 'automatic', jsxImportSource: 'preact', write: false, legalComments: 'none', metafile: true,
+  define: { __EMULATOR__: emulator ? 'true' : 'false', __WEB__: web ? 'true' : 'false' },
+  // The web app loads rarely used parts (like the barcode decoder) only when they're opened.
+  ...(web ? { splitting: true, outdir: out, entryNames: 'app-[hash]', chunkNames: 'app-c-[hash]' } : {}),
 })
-const js = r.outputFiles[0].text
+const entryOut = web ? Object.entries(r.metafile.outputs).find(([, o]) => o.entryPoint)[0] : null
+const js = web ? r.outputFiles.find(f => f.path.endsWith(entryOut.split('/').pop())).text : r.outputFiles[0].text
 const css = readFileSync('src/styles.css', 'utf8')
 const fonts = `<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -45,9 +48,9 @@ ${js.replace(/<\/script/gi, '<\\/script')}
   console.log('index.html', (html.length / 1024).toFixed(1) + ' KB')
 } else {
   const hash = createHash('sha256').update(js + css).digest('hex').slice(0, 10)
-  const appJs = `/app-${hash}.js`
+  const appJs = '/' + entryOut.split('/').pop()
   cpSync('public', out, { recursive: true })
-  writeFileSync(out + appJs, js)
+  for (const f of r.outputFiles) writeFileSync(out + '/' + f.path.split('/').pop(), f.contents)
   writeFileSync(out + '/sw.js', readFileSync('public/sw.js', 'utf8').replace('__BUILD__', hash).replace('__APP_JS__', appJs))
   const html = `<!DOCTYPE html>
 <html lang="en">

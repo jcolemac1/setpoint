@@ -14,7 +14,7 @@ export interface Meal extends Macros {
   name: string
   at?: number
   items?: FoodItem[]
-  source?: 'preset' | 'search' | 'label' | 'estimate' | 'manual' | 'migrated'
+  source?: 'preset' | 'search' | 'label' | 'barcode' | 'estimate' | 'manual' | 'migrated'
   estimate?: boolean
 }
 

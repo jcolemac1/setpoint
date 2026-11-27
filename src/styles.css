@@ -332,3 +332,11 @@ ul.tight li{margin-bottom:3px}
 .pitch li{font-size:15px;color:var(--soft);padding-left:16px;border-left:2px solid #4a3f27}
 .pitch b{color:var(--ink);display:block}
 .tap{display:inline-block;padding:13px 6px;margin:-13px -2px}
+/* barcode scanner */
+.scan{position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:4/3;display:none;margin-bottom:10px}
+.scan.on{display:block}
+.scan video{width:100%;height:100%;object-fit:cover;display:block}
+.scan .aim{position:absolute;left:12%;right:12%;top:50%;height:2px;background:var(--accent,#e0bd74);box-shadow:0 0 12px var(--accent,#e0bd74);animation:aim 1.6s ease-in-out infinite}
+.scan .cap{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:14px;text-shadow:0 1px 4px #000}
+@keyframes aim{0%,100%{transform:translateY(-34px)}50%{transform:translateY(34px)}}
+@media (prefers-reduced-motion:reduce){.scan .aim{animation:none}}

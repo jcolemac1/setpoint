@@ -1,18 +1,19 @@
 import { h, Fragment } from 'preact'
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { CustomFood, FoodItem, Macros, Meal, Preset } from '../types'
 import { S, dayDoc, savePresets, sortedDays, toast, updateDay } from '../store'
 import { phaseFor } from '../plan'
 import { totals } from '../stats'
 import { ATTRIBUTION, itemMacros, loadFoods, scalePreset, searchFoods, sumMacros, tidy, type Hit } from '../foods'
 import { estimateMeal, readLabel } from '../coach'
+import { lookupBarcode, scan, validCode, type Product } from '../barcode'
 import { fmt, int, num, round, uid, shortDate } from '../util'
 import { Bar, Dialog, Seg, Sheet, Spinner, useAsync } from './kit'
 import { DateBar, MacroRows } from './Today'
 import { CheckinCard, CloseMacrosSheet } from './Nutrition'
 import { weekBudget } from '../insights'
 import { mondayOf } from '../util'
-import { ICamera, ICheck, IFork, IPlus, ISearch, ISpark, IStar, ITrash, IEdit } from '../icons'
+import { IBarcode, ICamera, ICheck, IFork, IPlus, ISearch, ISpark, IStar, ITrash, IEdit } from '../icons'
 
 const presets = () => S.presets ?? { kind: 'presets' as const, meals: [], foods: [] }
 
@@ -62,7 +63,7 @@ export function Food({ day, setDay, openLog }: { day: string; setDay: (d: string
 }
 
 /* ---------------- Add food ---------------- */
-type Mode = 'recent' | 'saved' | 'search' | 'photo' | 'describe' | 'manual'
+type Mode = 'recent' | 'saved' | 'search' | 'barcode' | 'photo' | 'describe' | 'manual'
 
 export function AddFoodSheet({ day, onClose }: { day: string; onClose: () => void }) {
   const [mode, setMode] = useState<Mode>('recent')
@@ -71,12 +72,13 @@ export function AddFoodSheet({ day, onClose }: { day: string; onClose: () => voi
   if (draft) return <MealSheet day={day} meal={draft} isNew onClose={onClose} />
   return <Sheet title="Add food" onClose={onClose}>
     <div class="chips" role="tablist" aria-label="How to add" style="margin-bottom:12px">
-      {([['recent', 'Recent'], ['saved', 'Saved'], ['search', 'Search'], ['photo', 'Label photo'], ['describe', 'Describe'], ['manual', 'Numbers']] as [Mode, string][]).map(([m, l]) =>
+      {([['recent', 'Recent'], ['saved', 'Saved'], ['search', 'Search'], ['barcode', 'Barcode'], ['photo', 'Label photo'], ['describe', 'Describe'], ['manual', 'Numbers']] as [Mode, string][]).map(([m, l]) =>
         <button role="tab" aria-selected={mode === m} class={'chip' + (mode === m ? ' on' : '')} onClick={() => setMode(m)}>{l}</button>)}
     </div>
     {mode === 'recent' && <Recent onPick={add} />}
     {mode === 'saved' && <Saved onPick={add} />}
     {mode === 'search' && <Search onPick={add} />}
+    {mode === 'barcode' && <Barcode onPick={add} onMode={setMode} />}
     {mode === 'photo' && <Photo onPick={add} />}
     {mode === 'describe' && <Describe onPick={add} />}
     {mode === 'manual' && <Manual onPick={add} />}
@@ -131,6 +133,79 @@ function Search({ onPick, onItem }: { onPick?: (m: Meal) => void; onItem?: (i: F
     <div class="list" style="margin-top:6px">{hits.map(f => <button class="item" onClick={() => { setPick(f); setGrams(String(f.serving || 100)) }}>
       <span class="t"><b>{f.name}</b><small>{f.kind === 'mine' ? 'Your food · ' : ''}{int(f.per100.calories)} kcal, {fmt(f.per100.protein)} g protein per 100 g</small></span></button>)}</div>
     {ready && q.trim().length > 1 && !hits.length && <p class="empty">No match. Try fewer words, or describe the meal for an estimate.</p>}
+  </div>
+}
+
+function Barcode({ onPick, onMode }: { onPick: (m: Meal) => void; onMode: (m: Mode) => void }) {
+  const a = useAsync()
+  const video = useRef<HTMLVideoElement>(null)
+  const stop = useRef<(() => void) | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [miss, setMiss] = useState('')
+  const [prod, setProd] = useState<Product | null>(null)
+  const [unitMode, setUnitMode] = useState<'serving' | 'g'>('serving')
+  const [amount, setAmount] = useState('1')
+  // Each start gets a number; Cancel or closing the sheet bumps it, so a camera that finishes starting late is shut at once.
+  const gen = useRef(0)
+  const end = () => { gen.current++; stop.current?.(); stop.current = null; setScanning(false) }
+  useEffect(() => end, [])
+  const look = (code: string) => a.run(async () => {
+    end(); setMiss('')
+    const p = await lookupBarcode(code)
+    if (!p) { setMiss(code); return }
+    setProd(p); setUnitMode(p.servingGrams ? 'serving' : 'g'); setAmount(p.servingGrams ? '1' : '100')
+  })
+  const start = () => a.run(async () => {
+    setMiss(''); setScanning(true)
+    const my = ++gen.current
+    await new Promise(r => setTimeout(r, 0))
+    try {
+      const s = await scan(video.current!, code => { if (gen.current !== my) return; try { navigator.vibrate?.(30) } catch { /* no haptics */ } look(code) })
+      if (gen.current !== my) s(); else stop.current = s
+    } catch (e: unknown) {
+      if (gen.current !== my) return
+      setScanning(false)
+      const name = (e as { name?: string })?.name
+      throw new Error(name === 'NotAllowedError' ? 'Camera access is off. Allow it in Settings, or type the number under the barcode.' : (e as Error)?.message || 'The camera didn’t start. Type the number instead.')
+    }
+  })
+  if (prod) {
+    const k = num(amount) ?? 0
+    const grams = unitMode === 'serving' ? (prod.servingGrams ?? 100) * k : k
+    const item: FoodItem = { name: prod.name, grams: round(grams, 1), per100: tidy(prod.per100) }
+    const m = itemMacros(item)
+    const title = prod.brand && !prod.name.toLowerCase().includes(prod.brand.toLowerCase()) ? prod.brand + ' ' + prod.name : prod.name
+    return <div>
+      <p style="font-weight:600">{title}</p>
+      <p class="muted small" style="margin:4px 0 10px">Per 100 g: {int(prod.per100.calories)} kcal · {fmt(prod.per100.protein)} P · {fmt(prod.per100.carbs)} C · {fmt(prod.per100.fat)} F{prod.servingGrams ? ' · serving ' + (prod.servingLabel || prod.servingGrams + ' g') : ''}</p>
+      {!prod.complete && <p class="over small" style="margin-bottom:10px">Some numbers are missing in the database. Check them against the label.</p>}
+      {prod.servingGrams && <div style="margin-bottom:10px"><Seg label="Amount in" value={unitMode} onChange={v => { setUnitMode(v as 'serving' | 'g'); setAmount(v === 'serving' ? '1' : String(Math.round(grams))) }} options={[['serving', 'Servings'], ['g', 'Grams']]} /></div>}
+      <label class="field" for="bc-a"><span>{unitMode === 'serving' ? 'Servings eaten' : 'Grams eaten'}</span><input class="input" id="bc-a" inputMode="decimal" value={amount} onInput={e => setAmount((e.target as HTMLInputElement).value)} /></label>
+      <p class="small" style="margin:-2px 0 12px"><b>{int(m.calories)} kcal</b> · {fmt(m.protein)} g protein · {fmt(m.carbs)} g carbs · {fmt(m.fat)} g fat</p>
+      <div class="row"><button class="btn" onClick={() => { setProd(null); setTyped('') }}>Scan another</button>
+        <button class="btn primary grow" disabled={!(k > 0)} onClick={() => {
+          const p = presets()
+          if (!p.foods.some(f => f.name.toLowerCase() === title.toLowerCase())) savePresets({ ...p, foods: [...p.foods, { id: uid(), name: title, per100: tidy(prod.per100), serving: prod.servingGrams }] })
+          onPick({ id: '', name: title, ...tidy(m), items: [{ ...item, name: title }], source: 'barcode' })
+        }}>Add</button></div>
+      <p class="tiny" style="margin-top:10px">From <a class="tap" href={'https://world.openfoodfacts.org/product/' + prod.code} target="_blank" rel="noopener">Open Food Facts</a> (open data). Saved to your foods so Search finds it next time.</p>
+    </div>
+  }
+  return <div>
+    <div class={'scan' + (scanning ? ' on' : '')} aria-live="polite">
+      <video ref={video} muted playsInline aria-label="Camera view" />
+      {scanning ? <><i class="aim" /><p class="cap">Point at the barcode</p></> : null}
+    </div>
+    {scanning ? <button class="btn block" style="margin-top:10px" onClick={end}>Cancel</button>
+      : <button class="btn primary block" disabled={a.busy} onClick={start}>{a.busy ? <Spinner label="Looking up" /> : <IBarcode />}{a.busy ? 'Looking it up…' : 'Scan a barcode'}</button>}
+    <form class="row" style="margin-top:12px" onSubmit={e => { e.preventDefault(); if (validCode(typed)) look(typed) }}>
+      <input class="input grow" inputMode="numeric" aria-label="Barcode number" placeholder="Or type the number" value={typed} onInput={e => setTyped((e.target as HTMLInputElement).value.replace(/[^\d ]/g, ''))} />
+      <button class="btn" type="submit" disabled={a.busy || !validCode(typed)}>Look up</button>
+    </form>
+    {miss && <div class="card" style="margin-top:12px"><p class="small"><b>{miss}</b> isn’t in the food database yet.</p>
+      <div class="row" style="margin-top:10px"><button class="btn grow" onClick={() => onMode('photo')}><ICamera size={18} />Label photo</button><button class="btn grow" onClick={() => onMode('manual')}>Enter numbers</button></div></div>}
+    {a.error && <p class="over small" style="margin-top:8px">{a.error}</p>}
   </div>
 }
 
