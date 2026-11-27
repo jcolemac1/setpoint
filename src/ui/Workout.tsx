@@ -10,6 +10,7 @@ import { exerciseNames } from '../catalog'
 import { sessionTake } from '../coach'
 import { autoregulate, roundLoad } from '../insights'
 import { ExerciseSheet } from './Exercise'
+import { ShareCards } from './ShareCards'
 import { reviewH } from '../stats'
 import { Dialog, Sheet, Spinner, useAsync } from './kit'
 import { ICheck, IDown, IInfo, IMore, INote, IPlus, ISpark, ISwap, ITrash, ITrophy, IX } from '../icons'
@@ -360,7 +361,9 @@ export function SavedSheet() {
   const [take, setTake] = useState('')
   const coach = useAsync()
   const close = () => { S.saved = null; emit() }
-  return <Sheet title="Workout saved" onClose={close} footer={<button class="btn primary" onClick={close}>Done</button>}>
+  return <Sheet title="Workout saved" onClose={close} footer={<button class="btn" onClick={close}>Done</button>}>
+    <ShareCards w={sv.w} day={sv.day} />
+    <div class="label" style="margin-top:18px">This session</div>
     <Summary w={sv.w} prs={sv.prs} />
     {S.profile?.coach !== false && S.rt?.sample && <div style="margin-top:14px">
       {take ? <div class="note coach">{take}</div> :

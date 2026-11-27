@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const r = await build({
-  stdin: { contents: "export * from './src/goals'; export { validCode, toProduct } from './src/barcode'", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export * from './src/goals'; export { validCode, toProduct } from './src/barcode'; export { findRecords, findPRs } from './src/progression'", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', write: false, define: { __WEB__: 'false' },
 })
 const file = join(mkdtempSync(join(tmpdir(), 'sp-')), 'logic.mjs')
@@ -125,4 +125,16 @@ test('Open Food Facts products become per-100 g foods', () => {
   const q = G.toProduct('12345670', { product_name: 'Bar', nutriments: { energy_100g: 2092 } })
   assert.equal(q.per100.calories, 500); assert.equal(q.complete, false)
   assert.equal(G.toProduct('12345670', { nutriments: {} }), null)
+})
+
+test('records: best estimated max, else heaviest weight, else a rep record', () => {
+  const W = (id, groups) => ({ id, title: 'T', unit: 'lb', started: 0, groups: groups.map(([name, sets]) => ({ name, rest: 90, sets: sets.map(([load, reps]) => ({ type: 'working', load, reps, done: true })) })) })
+  const past = [{ day: '2026-11-01', w: W('a', [['Bench press', [[200, 5], [180, 10]]], ['Squat', [[300, 5]]], ['Row', [[150, 8], [170, 3], [145, 6]]], ['Curl', [[60, 10]]]]) }]
+  const today = W('b', [['Bench press', [[210, 5]]], ['Squat', [[310, 1]]], ['Row', [[150, 6]]], ['Curl', [[40, 12]]], ['New lift', [[100, 5]]]])
+  const r = G.findRecords(today, '2026-11-27', past, 'lb')
+  assert.deepEqual(r.map(x => [x.name, x.kind]), [['Bench press', 'max'], ['Squat', 'heaviest'], ['Row', 'reps']])
+  assert.equal(r[0].prev, 240); assert.equal(r[0].e1rm, 245)
+  assert.equal(r[1].prev, 300)
+  // the text form is unchanged for the coach and the workout summary
+  assert.deepEqual(G.findPRs(today, '2026-11-27', past, 'lb'), ['Bench press: best estimated max, 245 lb (210 lb × 5)', 'Squat: heaviest weight, 310 lb × 1', 'Row: rep record, 150 lb × 6'])
 })

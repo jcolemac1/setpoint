@@ -174,17 +174,20 @@ export function nextTarget(pe: PlanExercise, planUnit: Unit, unit: Unit, history
 }
 
 /** Personal records set by a workout compared with everything before it. */
-export function findPRs(w: Workout, day: string, history: { day: string; w: Workout }[], unit: Unit) {
-  const out: string[] = []
-  const best = new Map<string, { e: number; single: number; reps: Map<number, number> }>()
+/** One record per exercise: a new best estimated max, else the heaviest weight lifted, else more load at a rep count. */
+export interface LiftRecord { name: string; kind: 'max' | 'heaviest' | 'reps'; load: number; reps: number; e1rm: number; prev: number; unit: Unit }
+
+export function findRecords(w: Workout, day: string, history: { day: string; w: Workout }[], unit: Unit): LiftRecord[] {
+  const out: LiftRecord[] = []
+  const best = new Map<string, { e: number; top: number; reps: Map<number, number> }>()
   for (const h of history) {
     if (h.day > day || h.w.id === w.id) continue
     for (const g of h.w.groups) for (const s of g.sets) {
       if (!eligible(s)) continue
       const k = exKey(g.name), load = convert(s.load, h.w.unit, unit)
-      const b = best.get(k) ?? { e: 0, single: 0, reps: new Map() }
+      const b = best.get(k) ?? { e: 0, top: 0, reps: new Map() }
       b.e = Math.max(b.e, e1rm({ load, reps: s.reps }))
-      if (s.reps === 1) b.single = Math.max(b.single, load)
+      b.top = Math.max(b.top, load)
       b.reps.set(s.reps, Math.max(b.reps.get(s.reps) ?? 0, load))
       best.set(k, b)
     }
@@ -195,13 +198,25 @@ export function findPRs(w: Workout, day: string, history: { day: string; w: Work
     const sets = g.sets.filter(eligible).map(s => ({ ...s, load: convert(s.load, w.unit, unit) }))
     if (!sets.length) continue
     const top = sets.reduce((a, s) => e1rm(s) > e1rm(a) ? s : a)
-    if (e1rm(top) > b.e + 0.01) out.push(g.name + ': best estimated max, ' + loadText(round(e1rm(top), 0), unit) + ' (' + loadText(top.load, unit) + ' × ' + top.reps + ')')
+    const heavy = sets.reduce((a, s) => s.load > a.load ? s : a)
+    const at = (s: LiftSet, kind: LiftRecord['kind'], prev: number): LiftRecord => ({ name: g.name, kind, load: s.load, reps: s.reps, e1rm: round(e1rm(s), 0), prev, unit })
+    if (e1rm(top) > b.e + 0.01) out.push(at(top, 'max', round(b.e, 0)))
+    else if (heavy.load > b.top + 0.01) out.push(at(heavy, 'heaviest', b.top))
     else {
       const pr = sets.find(s => s.load > (b.reps.get(s.reps) ?? Infinity) + 0.01)
-      if (pr) out.push(g.name + ': rep record, ' + loadText(pr.load, unit) + ' × ' + pr.reps)
+      if (pr) out.push(at(pr, 'reps', b.reps.get(pr.reps)!))
     }
   }
   return out
+}
+
+export function recordText(r: LiftRecord) {
+  return r.name + ': ' + (r.kind === 'max' ? 'best estimated max, ' + loadText(r.e1rm, r.unit) + ' (' + loadText(r.load, r.unit) + ' × ' + r.reps + ')'
+    : (r.kind === 'heaviest' ? 'heaviest weight, ' : 'rep record, ') + loadText(r.load, r.unit) + ' × ' + r.reps)
+}
+
+export function findPRs(w: Workout, day: string, history: { day: string; w: Workout }[], unit: Unit) {
+  return findRecords(w, day, history, unit).map(recordText)
 }
 
 export function bestByDay(history: { day: string; w: Workout }[], keys: string[], unit: Unit, mode: 'e1rm' | 'single') {

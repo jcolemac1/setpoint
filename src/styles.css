@@ -341,3 +341,21 @@ ul.tight li{margin-bottom:3px}
 .scan .cap{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:14px;text-shadow:0 1px 4px #000}
 @keyframes aim{0%,100%{transform:translateY(-34px)}50%{transform:translateY(34px)}}
 @media (prefers-reduced-motion:reduce){.scan .aim{animation:none}}
+/* share cards: swipe through full-size previews, centred, with the next one peeking */
+.sharecards{margin-bottom:6px}
+.sharecards .chips{margin-bottom:12px}
+.cards{position:relative;display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -16px 12px;padding:2px 0 10px;align-items:center;--fw:min(56%,calc(46vh * 0.5625))}
+.cards.post{--fw:min(68%,calc(46vh * 0.8))}
+.cards::-webkit-scrollbar{display:none}
+/* spacers so the first and last cards can sit in the middle */
+.cards::before{content:'';flex:none;width:calc((100% - var(--fw)) / 2 - 12px)}
+.cards::after{content:'';flex:none;width:calc(8% - 12px)}
+.cards figure{flex:none;margin:0;scroll-snap-align:center;width:var(--fw)}
+.cards figure.sticker{width:84%}
+.cards img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:0 8px 26px #000b;background:#0b0b0a}
+.cards figure.sticker img{border:0;box-shadow:none;background:repeating-conic-gradient(#2a2925 0 25%,#1d1c1a 0 50%) 0 0/22px 22px;border-radius:12px}
+.cards .ph{display:grid;place-items:center;align-content:center;gap:10px;aspect-ratio:9/16;border-radius:14px;border:1px dashed var(--line);background:var(--field);color:var(--soft);font-size:15px;font-weight:600;text-align:center;padding:16px;position:relative;overflow:hidden}
+.cards figure.post .ph{aspect-ratio:4/5}
+.cards figure.sticker .ph{aspect-ratio:54/29}
+.cards .ph.add{border-color:#6e5622;color:var(--gold2);cursor:pointer}
+@media (prefers-reduced-motion:reduce){.cards{scroll-behavior:auto}}
