@@ -1,0 +1,21 @@
+{
+  "name": "setpoint",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:web": "node build.mjs web",
+    "check": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "esbuild": "^0.25.10",
+    "firebase": "^11.10.0",
+    "jose": "^5.10.0",
+    "preact": "^10.27.2",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

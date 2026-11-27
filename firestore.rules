@@ -1,0 +1,35 @@
+rules_version = '2';
+
+// Setpoint: only people on the member list can sign in to anything, and each person's log is theirs alone.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function me() { return request.auth.token.email.lower(); }
+    function list() { return get(/databases/$(database)/documents/config/members).data; }
+    function isMember() { return signedIn() && exists(/databases/$(database)/documents/config/members) && me() in list().emails; }
+    function isOwner() { return isMember() && me() == list().owner; }
+
+    match /config/members {
+      allow read: if isMember();
+      // The first confirmed person to sign in claims this Setpoint and becomes its owner.
+      allow create: if signedIn() && request.resource.data.owner == me() && request.resource.data.emails == [me()];
+      // The owner manages the list but can't remove themselves or hand off ownership by accident.
+      allow update: if isOwner() && request.resource.data.owner == resource.data.owner && me() in request.resource.data.emails;
+    }
+    match /data/users/{uid}/{doc} {
+      allow read, write: if isMember() && request.auth.uid == uid;
+    }
+    match /shares/{uid} {
+      allow read: if isMember();
+      allow write: if isMember() && request.auth.uid == uid;
+    }
+    match /comments/{uid} {
+      allow read: if isMember();
+      allow write: if isMember() && request.auth.uid == uid;
+    }
+    match /starters/{id} {
+      allow read: if isMember();
+      allow write: if isOwner();
+    }
+  }
+}
