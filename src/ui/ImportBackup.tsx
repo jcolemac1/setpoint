@@ -56,14 +56,31 @@ async function restore(b: Backup, onProgress: (t: string) => void) {
   await loadArchive()
 }
 
+const json = (t: string): Any => { try { return JSON.parse(t) } catch { return undefined } }
+const unb64 = (t: string) => { try { return new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g, '')), c => c.charCodeAt(0))) } catch { return '' } }
+
+/** Read an export however the phone saved it: plain, with a byte-order mark, base64 or as a data URL. Errors say what the file actually is. */
+export function readBackup(raw: string, name = 'That file'): Backup {
+  let data = json(raw)
+  if (data === undefined && /^data:[^,]*;base64,/.test(raw)) data = json(unb64(raw.slice(raw.indexOf(',') + 1)))
+  if (data === undefined && /^[A-Za-z0-9+/=\s]+$/.test(raw.slice(0, 400))) data = json(unb64(raw))
+  if (data && typeof data === 'object' && !Array.isArray(data) && !data.app && data.data && typeof data.data === 'object') data = data.data
+  if (data === undefined) {
+    if (/exercise_title|exercise name/i.test(raw.slice(0, 600))) throw new Error(name + ' is a Hevy or Strong workout file. Set up first, then bring it in from You → Import Hevy or Strong history.')
+    throw new Error('Couldn’t read ' + name + '. Pick the .json file that Export everything saved.')
+  }
+  if (data?.tables && data?.defaults) throw new Error(name + ' is the snapshot from the older ChatGPT Setpoint, not an export from Setpoint in Claude. There, use You → Export everything.')
+  const looks = data && typeof data === 'object' && !Array.isArray(data) && (String(data.app || '').startsWith('Setpoint') || data.plan || data.days || data.profile)
+  if (!looks || (!data.days && !data.plan)) throw new Error(name + ' isn’t a Setpoint export. In Setpoint in Claude, use You → Export everything, then pick the file it saves.')
+  return data as Backup
+}
+
 export function ImportBackupCard({ welcome }: { welcome?: boolean }) {
   const [b, setB] = useState<Backup | null>(null)
   const [msg, setMsg] = useState('')
   const a = useAsync()
   const pick = (f?: File) => f && a.run(async () => {
-    let data: Backup
-    try { data = JSON.parse(await f.text()) } catch { throw new Error('That file isn’t a Setpoint export.') }
-    if (!data || !String(data.app || '').startsWith('Setpoint') || (!data.days && !data.plan)) throw new Error('That file isn’t a Setpoint export. In the old Setpoint, use You → Export everything.')
+    const data = readBackup((await f.text()).replace(/^﻿/, '').trim(), f.name)
     setB(data)
   })
   return <section class={'card' + (welcome ? ' hero' : '')}>
