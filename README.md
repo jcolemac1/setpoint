@@ -4,7 +4,8 @@ Training, food and recovery log with a coach. Runs as a Home Screen web app (Fir
 
 - `npm run build:web` → `dist-web/` (deployed by Vercel on every push)
 - `npm run build` → `dist/index.html` (the Claude-hosted page)
-- `api/claude.js` → server endpoint; needs `ANTHROPIC_API_KEY` and `FIREBASE_PROJECT_ID` set in Vercel
-- `firestore.rules` → only people on the member list can read or write; each person's log is theirs alone
+- `npm run check` → types; `npm test` → unit tests for the goal engine and barcode parsing (both run on every push via GitHub Actions)
+- `api/claude.js` → server endpoint; needs `ANTHROPIC_API_KEY` and `FIREBASE_PROJECT_ID` set in Vercel; `COACH_DAILY_LIMIT` (default 40) caps coach calls per person per day
+- `firestore.rules` → anyone with a verified email can sign up; each person's log is theirs alone, and shares are readable only by people they've connected with through an invite. Publish changes in the Firebase console.
 
-Food reference data adapted from TempoLife (CC BY 4.0), derived from USDA SR Legacy.
+Food reference data adapted from TempoLife (CC BY 4.0), derived from USDA SR Legacy. Barcode lookups use Open Food Facts (ODbL).

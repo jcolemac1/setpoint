@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node build.mjs",
     "build:web": "node build.mjs web",
-    "check": "tsc --noEmit -p ."
+    "check": "tsc --noEmit -p .",
+    "test": "node --test test/unit.test.mjs"
   },
   "dependencies": {
     "@zxing/browser": "^0.1.5",
