@@ -1,3 +1,4 @@
+import { LOGO_PNG } from './logo'
 import { h, ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { IX } from '../icons'
@@ -70,5 +71,5 @@ export function useAsync() {
 export function Spinner({ label = 'Working' }: { label?: string }) { return <span class="spin" role="status" aria-label={label} /> }
 
 export const Logo = ({ size = 34 }: { size?: number }) =>
-  <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#1c1a14" stroke="#6b5a33" /><path d="M27 10H16l-4 10h8l-3 10 11-13h-8z" fill="#e0bd74" /></svg>
+  <img class="logo" src={LOGO_PNG} width={size} height={size} alt="" aria-hidden="true" />
 void h
