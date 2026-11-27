@@ -25,6 +25,8 @@ export interface State {
   inbox: Any | null
   planUpdate: Any | null
   stale: boolean
+  /** Why the data is out of reach, when there's a specific reason (a stopped listener's error code). */
+  staleWhy?: string
   readOnly: boolean
   toast: { text: string; tone?: 'bad' | 'good'; undo?: () => void; action?: string } | null
   version: number
@@ -81,7 +83,7 @@ async function sendNow(id: string, data: Any | null) {
       await new Promise(r => setTimeout(r, 600 + Math.random() * 900))
       try { await attempt(); return } catch { /* fall through */ }
       const box = safeLocal<Record<string, Any>>(OUTBOX, {}); box[id] = data; saveLocal(OUTBOX, box)
-      S.stale = true; emit()
+      syncStale()
       return
     }
     if (e?.code === 'invalid_argument') { S.readOnly = true; toast('This copy is read-only for you. Ask the owner to make you a Contributor.', 'bad') }
@@ -105,10 +107,29 @@ export function write(id: string, data: Any | null) {
 export async function flushOutbox() {
   const box = safeLocal<Record<string, Any>>(OUTBOX, {})
   const ids = Object.keys(box)
-  if (!ids.length) return
-  saveLocal(OUTBOX, {})
-  for (const id of ids) await write(id, box[id])
-  if (!Object.keys(safeLocal(OUTBOX, {})).length) { S.stale = false; emit() }
+  if (ids.length) {
+    saveLocal(OUTBOX, {})
+    for (const id of ids) await write(id, box[id])
+  }
+  syncStale()
+}
+
+/* ---------- connection health: what the "can't reach your saved data" banner reflects ---------- */
+// The banner shows only while something is actually wrong, and clears itself when it isn't:
+// the phone is offline, a save is waiting in the outbox, a listener has stopped, or nothing loaded within 10 s.
+const health = { slow: false, waiting: 0, failed: new Map<string, string>(), erroredAt: new Map<string, number>() }
+export function syncStale() {
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+  const outbox = Object.keys(safeLocal(OUTBOX, {})).length > 0
+  const stale = offline || outbox || health.failed.size > 0 || (health.slow && health.waiting > 0)
+  const why = health.failed.size ? [...new Set(health.failed.values())].join(', ') : undefined
+  if (stale !== S.stale || why !== S.staleWhy) { S.stale = stale; S.staleWhy = why; emit() }
+}
+/** Try again now: resend anything waiting and restart listeners that stopped. */
+export function reconnect() {
+  retries = 0
+  if (health.failed.size && S.rt?.uid) subscribe()
+  return flushOutbox()
 }
 
 /* ---------- convenience writers ---------- */
@@ -153,22 +174,41 @@ export async function loadArchive() {
   } catch { /* archive is optional */ }
 }
 
+let slowTimer: ReturnType<typeof setTimeout> | undefined
+let retryTimer: ReturnType<typeof setTimeout> | undefined
+let retries = 0
 export function subscribe() {
-  stopAll()
+  stopAll(); clearTimeout(slowTimer); clearTimeout(retryTimer)
   const c = col()
   let first = 0
   const need = 5
-  const loaded = () => { if (++first === need) { S.status = 'ready'; clearTimeout(slow); emit() } }
-  const slow = setTimeout(() => { S.stale = true; if (S.status === 'loading' && S.profileLoaded) S.status = 'ready'; emit() }, 10000)
-  const err = (e: Any) => { if (e?.code !== 'revoked') S.stale = true; emit() }
+  health.slow = false; health.waiting = need
+  slowTimer = setTimeout(() => { health.slow = true; if (S.status === 'loading' && S.profileLoaded) S.status = 'ready'; syncStale(); emit() }, 10000)
+  const loaded = () => { health.waiting = Math.max(0, need - ++first); if (first === need) { S.status = 'ready'; clearTimeout(slowTimer) } syncStale(); emit() }
+  // A restarted listener counts as recovered once it has run a few seconds without a new error.
+  const ok = (name: string) => {
+    if (!health.failed.has(name)) return
+    const since = Date.now()
+    setTimeout(() => { if ((health.erroredAt.get(name) ?? 0) < since && health.failed.delete(name)) { retries = 0; syncStale() } }, 4000)
+  }
+  const err = (name: string) => (e: Any) => {
+    if (e?.code === 'revoked') return
+    console.warn('Setpoint: the ' + name + ' listener stopped:', e?.code || e)
+    health.failed.set(name, String(e?.code || 'error')); health.erroredAt.set(name, Date.now()); syncStale()
+    // A listener that errors never restarts on its own, so start them all again after a pause that grows with each failure.
+    clearTimeout(retryTimer)
+    retryTimer = setTimeout(() => { if (S.rt?.uid) subscribe() }, [2, 5, 15, 30, 60][Math.min(retries++, 4)] * 1000)
+  }
+  // The first answer counts, even from the phone's saved copy: Firestore stays quiet when the server
+  // only confirms what the copy already said, so waiting for that confirmation could wait forever.
   const onDoc = (id: string, set: (v: Any) => void) => {
     let seen = false
     unsubs.push(c.doc(id).onSnapshot((s: Any) => {
       set(s.exists ? structuredClone(s.data()) : null)
-      if (!seen && !s.metadata?.fromCache) { seen = true; loaded() }
-      else if (!seen && s.exists) { seen = true; loaded() }
+      if (!seen) { seen = true; loaded() }
+      ok(id)
       emit()
-    }, (e: Any) => { if (!seen) { seen = true; loaded() } err(e) }))
+    }, (e: Any) => { if (!seen) { seen = true; loaded() } err(id)(e) }))
   }
   onDoc('profile', v => { S.profile = v; S.profileLoaded = true })
   onDoc('plan', v => { S.plan = v })
@@ -191,18 +231,19 @@ export function subscribe() {
     for (const d of snap.docs) { const v = d.data() as DayDoc; if (v?.day) m.set(v.day, structuredClone(v)) }
     S.days = m
     if (!daysSeen) { daysSeen = true; loaded() }
+    ok('days')
     emit()
-  }, (e: Any) => { if (!daysSeen) { daysSeen = true; loaded() } err(e) }))
+  }, (e: Any) => { if (!daysSeen) { daysSeen = true; loaded() } err('days')(e) }))
   unsubs.push(c.where('kind', '==', 'week').onSnapshot((snap: Any) => {
     const m = new Map<string, WeekDoc>()
     for (const d of snap.docs) { const v = d.data() as WeekDoc; if (v?.week) m.set(v.week, structuredClone(v)) }
-    S.weeks = m; emit()
-  }, err))
+    S.weeks = m; ok('weeks'); emit()
+  }, err('weeks')))
   unsubs.push(c.where('kind', '==', 'nutri').onSnapshot((snap: Any) => {
     const m = new Map<string, NutriCheck>()
     for (const d of snap.docs) { const v = d.data() as NutriCheck; if (v?.day) m.set(v.day, structuredClone(v)) }
-    S.nutri = m; emit()
-  }, err))
+    S.nutri = m; ok('nutri'); emit()
+  }, err('nutri')))
   loadArchive()
   if (S.rt?.owner) checkInbox()
 }

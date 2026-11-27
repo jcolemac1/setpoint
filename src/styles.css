@@ -359,3 +359,6 @@ ul.tight li{margin-bottom:3px}
 .cards figure.sticker .ph{aspect-ratio:54/29}
 .cards .ph.add{border-color:#6e5622;color:var(--gold2);cursor:pointer}
 @media (prefers-reduced-motion:reduce){.cards{scroll-behavior:auto}}
+.banner>span{flex:1}
+.banner .btn{flex:none;align-self:center;background:transparent;border-color:#6b4a2c;color:#f3d2b8}
+.banner .why{opacity:.7;font-size:12px}

@@ -2,7 +2,7 @@ import { h, render, Fragment } from 'preact'
 import { shell } from './shell'
 export { shell }
 import { useEffect, useState } from 'preact/hooks'
-import { S, emit, flushOutbox, hooks, listen, subscribe, today } from './store'
+import { S, emit, flushOutbox, hooks, listen, reconnect, subscribe, syncStale, today } from './store'
 import { Today } from './ui/Today'
 import { Train } from './ui/Train'
 import { Food, AddFoodSheet } from './ui/Food'
@@ -55,11 +55,15 @@ function App() {
   useEffect(() => {
     const on = () => setRoute(readHash())
     window.addEventListener('hashchange', on)
-    const online = () => flushOutbox()
+    const online = () => { reconnect() }
+    const offline = () => syncStale()
+    const front = () => { if (document.visibilityState === 'visible' && S.stale) reconnect() }
     window.addEventListener('online', online)
+    window.addEventListener('offline', offline)
+    document.addEventListener('visibilitychange', front)
     let lastToday = today()
     const iv = setInterval(() => { flushOutbox(); const t = today(); setDay(d => d === lastToday ? t : d); setTrainDay(d => d === lastToday ? t : d); lastToday = t }, 30000)
-    return () => { window.removeEventListener('hashchange', on); window.removeEventListener('online', online); clearInterval(iv) }
+    return () => { window.removeEventListener('hashchange', on); window.removeEventListener('online', online); window.removeEventListener('offline', offline); document.removeEventListener('visibilitychange', front); clearInterval(iv) }
   }, [])
   const go = (t: string) => {
     if (t === 'workout') { S.showWorkout = true; emit(); return }
@@ -89,7 +93,8 @@ function App() {
         <h1>{title}{tab === 'today' && S.plan && <span class="sub">{S.plan.name}</span>}</h1>
         {tab !== 'you' ? <button class="avatar" aria-label="You: profile and settings" onClick={() => go('you')}>{initial}</button> : <span />}
       </header>
-      {S.stale && <div class="banner" role="status"><IWarn size={18} /><span>Can’t reach your saved data right now. Changes are kept on this device and sync when the connection returns.</span></div>}
+      {S.stale && <div class="banner" role="status"><IWarn size={18} /><span>{typeof navigator !== 'undefined' && navigator.onLine === false ? 'You’re offline.' : 'Can’t reach your saved data right now.'} Changes are kept on this device and sync when the connection returns.{S.staleWhy && <small class="why"> ({S.staleWhy})</small>}</span>
+        <button class="btn slim" onClick={() => reconnect()}>Try again</button></div>}
       {S.readOnly && <div class="banner" role="status"><IWarn size={18} /><span>You can view but not save. Ask the owner for Contributor access.</span></div>}
       {S.active && <button class="btn primary block" style="margin-bottom:12px" onClick={() => go('workout')}>Resume workout · {S.active.title}</button>}
       {tab === 'today' && <Today day={day} setDay={setDay} go={go} openLog={setLog} />}
