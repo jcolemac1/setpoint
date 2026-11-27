@@ -42,10 +42,10 @@ export function LineChart({ pts, from, to, goal, guide, unit, label, fmtV = (v: 
       <svg role="img" aria-label={label + ': ' + shown.length + ' points from ' + shortDate(from) + ' to ' + shortDate(to) + (last ? ', latest ' + fmtV(last.v) + ' ' + unit : '')} onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setHover(null)}>
         {nt.ticks.map(v => <g><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke="#2a2925" /><text x={L - 8} y={Y(v) + 4} text-anchor="end">{fmtV(v)}</text></g>)}
         {xt.map((d, i) => <text x={X(d)} y={H - 8} text-anchor={i === 0 ? 'start' : i === nx - 1 ? 'end' : 'middle'}>{span > 150 ? MON[Number(d.slice(5, 7)) - 1] + ' ’' + d.slice(2, 4) : shortDate(d)}</text>)}
-        {goal != null && <g><line x1={L} x2={W - R} y1={Y(goal)} y2={Y(goal)} stroke="#e0bd74" stroke-dasharray="5 5" opacity=".75" /><text x={W - R} y={Y(goal) - 6} text-anchor="end" style="fill:#e0bd74">goal {fmtV(goal)}</text></g>}
+        {goal != null && <g><line x1={L} x2={W - R} y1={Y(goal)} y2={Y(goal)} stroke="#eeb63c" stroke-dasharray="5 5" opacity=".75" /><text x={W - R} y={Y(goal) - 6} text-anchor="end" style="fill:#eeb63c">goal {fmtV(goal)}</text></g>}
         {guide && guide.length > 1 && <path d={path(guide)} fill="none" stroke="#8f8b80" stroke-width="1.5" stroke-dasharray="3 5" />}
-        {shown.length > 1 && <path d={path(shown)} fill="none" stroke="#f1d49a" stroke-width="2.5" stroke-linejoin="round" />}
-        {shown.map(p => <circle cx={X(p.d)} cy={Y(p.v)} r={shown.length > 60 ? 1.8 : 3.5} fill="#f1d49a" />)}
+        {shown.length > 1 && <path d={path(shown)} fill="none" stroke="#fac950" stroke-width="2.5" stroke-linejoin="round" />}
+        {shown.map(p => <circle cx={X(p.d)} cy={Y(p.v)} r={shown.length > 60 ? 1.8 : 3.5} fill="#fac950" />)}
         {hover && <line x1={X(hover.d)} x2={X(hover.d)} y1={T} y2={H - B} stroke="#bcb8ad" stroke-width="1" />}
       </svg>
     </div>
