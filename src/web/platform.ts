@@ -81,11 +81,14 @@ export interface Members { owner: string; emails: string[] }
 /** Read the member list; if nobody has claimed this Setpoint yet, the first verified person becomes its owner. */
 export async function membership(u: User): Promise<{ ok: true; m: Members } | { ok: false; reason: 'verify' | 'not-member' | 'offline' }> {
   if (!u.emailVerified) return { ok: false, reason: 'verify' }
+  // A sign-in saved before the email was confirmed still carries an unconfirmed token, which the rules refuse.
+  try { if ((await u.getIdTokenResult()).claims.email_verified !== true) await u.getIdToken(true) } catch { /* offline: the reads below say so */ }
   const email = (u.email || '').toLowerCase()
   const ref = doc(firestore, 'config/members')
+  const read = async () => { const s = await getDoc(ref); return s.exists() ? s.data() as Members : null }
   try {
-    const s = await getDoc(ref)
-    if (s.exists()) return { ok: true, m: s.data() as Members }
+    const m = await read()
+    if (m) return { ok: true, m }
   } catch (e: Any) {
     if (e?.code === 'unavailable') return { ok: false, reason: 'offline' }
     // Not readable: either not a member, or the list doesn't exist yet. Try to claim it.
@@ -95,6 +98,12 @@ export async function membership(u: User): Promise<{ ok: true; m: Members } | { 
     await setDoc(ref, m)
     return { ok: true, m }
   } catch {
+    // A just-refreshed token can take a moment to reach Firestore, so look once more before saying no.
+    try {
+      await u.getIdToken(true); await new Promise(r => setTimeout(r, 1200))
+      const m = await read()
+      if (m) return { ok: true, m }
+    } catch { /* still not readable */ }
     return { ok: false, reason: 'not-member' }
   }
 }

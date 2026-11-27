@@ -5,6 +5,7 @@ import { claimStarter, loadStarters, type Starter } from '../starter'
 import { WEEKDAYS } from '../util'
 import { Dialog, Logo, Spinner, useAsync } from './kit'
 import { ISpark } from '../icons'
+import { shell } from '../shell'
 
 /** For someone opening Setpoint without a log: offer the plan that was set up for them, else the normal welcome. */
 export function StarterGate({ fallback, onDone }: { fallback: ComponentChildren; onDone: () => void }) {
@@ -18,7 +19,7 @@ export function StarterGate({ fallback, onDone }: { fallback: ComponentChildren;
   return <div class="onb">
     <div class="brand"><Logo />Setpoint</div>
     <h1>{st.from} set this up for you{st.for ? ', ' + st.for : ''}</h1>
-    <p class="muted">{st.title}. Everything you log stays private to your Claude account.</p>
+    <p class="muted">{st.title}. Everything you log stays private to your {shell.web ? '' : 'Claude '}account.</p>
     <StarterSummary st={st} />
     <button class="btn primary block" style="margin-top:20px" disabled={a.busy} onClick={() => a.run(async () => { await claimStarter(st); toast('You’re set up. Today shows what’s next.', 'good'); onDone() })}>{a.busy ? <Spinner /> : null}Start with this plan</button>
     <button class="btn block" style="margin-top:10px" disabled={a.busy} onClick={() => setSkip(true)}>Set up my own instead</button>

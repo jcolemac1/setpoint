@@ -66,7 +66,7 @@ export function You({ onNewBlock, section }: { onNewBlock: () => void; section?:
 
     <section class="card">
       <div class="head"><IInfo /><h2>About</h2></div>
-      <p class="tiny">Setpoint 2 runs on Claude. Your log lives in this app’s private storage under your Claude account: other people with access to the app can’t read it, including its owner. Calorie targets use the Mifflin–St Jeor equation and are estimates; talk to a doctor before big changes, especially with lipid or other health concerns.</p>
+      <p class="tiny">{shell.web ? 'Setpoint uses Claude as its coach. Your log is stored under your own account, and only you can read it: other people on this Setpoint, including the person who runs it, see only what you choose to share.' : 'Setpoint 2 runs on Claude. Your log lives in this app’s private storage under your Claude account: other people with access to the app can’t read it, including its owner.'} Calorie targets use the Mifflin–St Jeor equation and are estimates; talk to a doctor before big changes, especially with lipid or other health concerns.</p>
     </section>
 
     {sheet === 'program' && <ProgramEditor onClose={() => setSheet(null)} />}

@@ -8,6 +8,7 @@ import { standardGym } from '../units'
 import { addDays, clock, fullDate, num, round, WEEKDAYS } from '../util'
 import { Field, Logo, Seg, Spinner, useAsync } from './kit'
 import { IDown, ISpark } from '../icons'
+import { shell } from '../shell'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any
@@ -30,7 +31,7 @@ export function Welcome({ onSetup }: { onSetup: () => void }) {
       <button class="btn block" style="margin-top:10px" disabled={a.busy} onClick={onSetup}>Start fresh instead</button>
       {a.error && <p class="over small" style="margin-top:10px">{a.error} Nothing was lost; try again.</p>}
     </> : <button class="btn primary block" style="margin-top:20px" onClick={onSetup}>Set up my plan</button>}
-    <p class="foot">Your log is private to your Claude account inside this app. Coaching features send the relevant parts of it to Claude only when you ask.</p>
+    <p class="foot">{shell.web ? 'Your log is private to your account: nobody else on this Setpoint can read it.' : 'Your log is private to your Claude account inside this app.'} Coaching features send the relevant parts of it to Claude only when you ask.</p>
   </div>
 }
 
