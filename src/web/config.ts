@@ -3,8 +3,8 @@
  * access is controlled by sign-in and firestore.rules, not by keeping these secret.
  */
 export const CONFIG = {
-  apiKey: 'FILL_ME',
-  authDomain: 'FILL_ME.firebaseapp.com',
-  projectId: 'FILL_ME',
-  appId: 'FILL_ME',
+  apiKey: 'AIzaSyCLf54gQ7fywNEJ3VENoqiJ6PkHLFH1rH4',
+  authDomain: 'setpoint-ef3fd.firebaseapp.com',
+  projectId: 'setpoint-ef3fd',
+  appId: '1:917031463292:web:0a5c047e540b20c3cc1cf9',
 }
