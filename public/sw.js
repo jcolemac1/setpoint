@@ -17,7 +17,8 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/__/')) return
   // Pages: try the network so updates arrive, fall back to the saved copy when offline.
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('/', copy)); return r }).catch(() => caches.match('/')))
+    const shell = url.pathname === '/' || url.pathname === '/index.html'
+    e.respondWith(fetch(req).then(r => { if (shell && r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put('/', copy)) } return r }).catch(() => shell ? caches.match('/') : caches.match(req)))
     return
   }
   // Everything else: saved copy first, then the network.

@@ -1,35 +1,47 @@
 rules_version = '2';
 
-// Setpoint: only people on the member list can sign in to anything, and each person's log is theirs alone.
+// Setpoint: anyone with a confirmed email can sign up. Each person's log is theirs alone.
+// Shared progress and comments are visible only between people who connected through an invite.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
-    function me() { return request.auth.token.email.lower(); }
-    function list() { return get(/databases/$(database)/documents/config/members).data; }
-    function isMember() { return signedIn() && exists(/databases/$(database)/documents/config/members) && me() in list().emails; }
-    function isOwner() { return isMember() && me() == list().owner; }
+    function me() { return request.auth.uid; }
+    // `owner` lets `viewer` see owner's shared progress.
+    function linked(owner, viewer) { return exists(/databases/$(database)/documents/connections/$(owner)/with/$(viewer)); }
 
-    match /config/members {
-      allow read: if isMember();
-      // The first confirmed person to sign in claims this Setpoint and becomes its owner.
-      allow create: if signedIn() && request.resource.data.owner == me() && request.resource.data.emails == [me()];
-      // The owner manages the list but can't remove themselves or hand off ownership by accident.
-      allow update: if isOwner() && request.resource.data.owner == resource.data.owner && me() in request.resource.data.emails;
-    }
     match /data/users/{uid}/{doc} {
-      allow read, write: if isMember() && request.auth.uid == uid;
+      allow read, write: if signedIn() && me() == uid;
     }
     match /shares/{uid} {
-      allow read: if isMember();
-      allow write: if isMember() && request.auth.uid == uid;
+      allow read: if signedIn() && (me() == uid || linked(uid, me()));
+      allow write: if signedIn() && me() == uid;
     }
     match /comments/{uid} {
-      allow read: if isMember();
-      allow write: if isMember() && request.auth.uid == uid;
+      allow read: if signedIn() && (me() == uid || linked(uid, me()) || linked(me(), uid));
+      allow write: if signedIn() && me() == uid;
     }
-    match /starters/{id} {
-      allow read: if isMember();
-      allow write: if isOwner();
+    // An invite is a long random code; knowing it is what lets someone connect.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.from == me() && code.size() >= 16;
+      // The sender can cancel it; whoever used it to connect uses it up.
+      allow delete: if signedIn() && (resource.data.from == me() || linked(resource.data.from, me()));
+    }
+    match /connections/{owner}/with/{viewer} {
+      allow read: if signedIn() && (me() == owner || me() == viewer);
+      // The owner can grant anyone; a viewer can join only with a live invite from that owner.
+      allow create: if signedIn() && (me() == owner || (me() == viewer && get(/databases/$(database)/documents/invites/$(request.resource.data.code)).data.from == owner));
+      allow delete: if signedIn() && (me() == owner || me() == viewer);
+    }
+    // Coach calls per person per day. The count can only start at 1 today and go up by 1, so it can't be reset.
+    match /usage/{uid}/days/{day} {
+      allow read: if signedIn() && me() == uid;
+      allow create: if signedIn() && me() == uid && day == string(math.floor(request.time.toMillis() / 86400000)) && request.resource.data.count == 1 && request.resource.data.keys().hasOnly(['count']);
+      allow update: if signedIn() && me() == uid && request.resource.data.count == resource.data.count + 1 && request.resource.data.keys().hasOnly(['count']);
+    }
+    // Left from the invite-only start: read-only now, used to recognise the original owner.
+    match /config/members {
+      allow read: if signedIn();
     }
   }
 }

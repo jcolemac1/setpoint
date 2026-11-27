@@ -1,13 +1,14 @@
-import { h } from 'preact'
-import { useState } from 'preact/hooks'
+import { h, Fragment } from 'preact'
+import { useEffect, useState } from 'preact/hooks'
 import { connect, mount } from '../app'
 import { shell } from '../shell'
 import { S, emit, stopAll, toast } from '../store'
 import { safeLocal, saveLocal } from '../util'
-import { Field, Logo, Spinner, useAsync } from '../ui/kit'
+import { Dialog, Field, Logo, Spinner, useAsync } from '../ui/kit'
+import { peers, refreshComments } from '../share'
 import { ImportBackupCard } from '../ui/ImportBackup'
 import { IShare, IUser, IX } from '../icons'
-import { account, auth, db, downloads, membership, sample, saveMembers, type Members } from './platform'
+import { account, auth, db, downloads, membership, people, sample, type Members, type Person } from './platform'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any
@@ -25,6 +26,7 @@ function AuthScreen() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState(safeLocal<string>('sp.email', ''))
   const [pw, setPw] = useState('')
+  const [agree, setAgree] = useState(false)
   const a = useAsync()
   const u = auth.currentUser
   const nice = (e: Any) => {
@@ -68,7 +70,8 @@ function AuthScreen() {
       {mode === 'new' && <Field id="a-name" label="Your name" value={name} onInput={setName} autocomplete="name" />}
       <Field id="a-email" label="Email" type="email" value={email} onInput={setEmail} autocomplete="email" />
       {mode !== 'reset' && <Field id="a-pw" label="Password" type="password" value={pw} onInput={setPw} autocomplete={mode === 'new' ? 'new-password' : 'current-password'} />}
-      <button class="btn primary block" type="submit" disabled={a.busy || !email.trim() || (mode !== 'reset' && pw.length < (mode === 'new' ? 8 : 1))}>{a.busy ? <Spinner /> : null}{mode === 'new' ? 'Create account' : mode === 'reset' ? 'Send reset link' : 'Sign in'}</button>
+      {mode === 'new' && <label class="check" style="margin:2px 0 14px"><input type="checkbox" checked={agree} onChange={e => setAgree((e.target as HTMLInputElement).checked)} /><span class="small">I’m 18 or older and agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>. Setpoint gives general fitness guidance, not medical advice.</span></label>}
+      <button class="btn primary block" type="submit" disabled={a.busy || !email.trim() || (mode === 'new' && !agree) || (mode !== 'reset' && pw.length < (mode === 'new' ? 8 : 1))}>{a.busy ? <Spinner /> : null}{mode === 'new' ? 'Create account' : mode === 'reset' ? 'Send reset link' : 'Sign in'}</button>
     </form>
     {a.error && <p class="over small" style="margin-top:10px">{a.error}</p>}
     <div class="row wrap" style="margin-top:14px;justify-content:center">
@@ -87,27 +90,86 @@ function Frame({ title, children }: { title: string; children: Any }) {
 
 function AccountCard() {
   const u = auth.currentUser
-  const [add, setAdd] = useState('')
-  const [m, setM] = useState(members)
+  const [list, setList] = useState<Person[] | null>(null)
+  const [link, setLink] = useState('')
+  const [del, setDel] = useState(false)
   const a = useAsync()
+  useEffect(() => { people.list().then(setList) }, [])
   if (!u) return null
-  const owner = !!m && m.owner === (u.email || '').toLowerCase()
-  const save = (next: Members) => a.run(async () => { await saveMembers(next); members = next; setM(next); setAdd('') })
+  const invite = () => a.run(async () => {
+    const inv = await people.invite()
+    setLink(inv.url)
+    const text = (u.displayName || 'I') + ' invited you to follow along on Setpoint.'
+    try { if (navigator.share) { await navigator.share({ title: 'Setpoint', text, url: inv.url }); return } } catch { /* fall back to copy */ }
+    try { await navigator.clipboard.writeText(inv.url); toast('Invite link copied', 'good') } catch { /* shown below */ }
+  })
   return <section class="card">
-    <div class="head"><IUser /><h2>Account</h2></div>
+    <div class="head"><IUser /><h2>Account and people</h2></div>
     <p class="small">Signed in as <b>{u.email}</b></p>
-    {owner && m && <>
-      <div class="label" style="margin-top:14px">People</div>
-      <p class="tiny" style="margin-bottom:6px">Only these addresses can sign in to this Setpoint and use the coach. Each person’s log is private to them.</p>
-      {m.emails.map(e => <div class="spread" style="min-height:44px"><span class="small">{e}{e === m.owner ? ' (you)' : ''}</span>
-        {e !== m.owner && <button class="iconbtn" aria-label={'Remove ' + e} disabled={a.busy} onClick={() => save({ ...m, emails: m.emails.filter(x => x !== e) })}><IX size={18} /></button>}</div>)}
-      <form class="row" style="margin-top:8px" onSubmit={e => { e.preventDefault(); if (/^\S+@\S+\.\S+$/.test(add.trim())) save({ ...m, emails: [...m.emails, add.trim().toLowerCase()] }) }}>
-        <input class="input grow" type="email" aria-label="Email to add" placeholder="name@example.com" value={add} onInput={e => setAdd((e.target as HTMLInputElement).value)} />
-        <button class="btn primary" type="submit" disabled={a.busy || !add.trim()}>Add</button>
-      </form>
-      {a.error && <p class="over small" style="margin-top:8px">{a.error}</p>}
-    </>}
-    <button class="btn block" style="margin-top:14px" onClick={async () => { await account.signOut(); location.reload() }}>Sign out</button>
+    <div class="label" style="margin-top:16px">People you share with</div>
+    <p class="tiny" style="margin:2px 0 8px">Connected people see each other’s shared progress (from Share, above) and can comment. Your full log stays private.</p>
+    {list == null ? <p class="small muted"><Spinner /> Loading…</p> : !list.length ? <p class="small muted">No one yet.</p>
+      : list.map(p => <div class="spread" style="min-height:44px"><span class="small">{p.name}</span>
+        <button class="iconbtn" aria-label={'Stop sharing with ' + p.name} disabled={a.busy} onClick={() => a.run(async () => { await people.remove(p.uid); setList(await people.list()); refreshComments() })}><IX size={18} /></button></div>)}
+    <button class="btn block" style="margin-top:10px" disabled={a.busy} onClick={invite}>{a.busy ? <Spinner /> : <IShare size={18} />}Invite someone</button>
+    {link && <p class="tiny" style="margin-top:8px;word-break:break-all">One-time link: {link}</p>}
+    {a.error && <p class="over small" style="margin-top:8px">{a.error}</p>}
+    <button class="btn block" style="margin-top:16px" onClick={async () => { await account.signOut(); location.reload() }}>Sign out</button>
+    <div class="row" style="margin-top:12px;justify-content:space-between">
+      <span class="tiny"><a class="tap" href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a class="tap" href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span>
+      <button class="link" style="color:var(--bad)" onClick={() => setDel(true)}>Delete account</button>
+    </div>
+    {del && <DeleteAccount onClose={() => setDel(false)} />}
+  </section>
+}
+
+function DeleteAccount({ onClose }: { onClose: () => void }) {
+  const [pw, setPw] = useState('')
+  const [sure, setSure] = useState(false)
+  const [msg, setMsg] = useState('')
+  const a = useAsync()
+  const go = () => a.run(async () => {
+    try { await account.deleteEverything(pw, setMsg) } catch (e: Any) {
+      throw new Error(String(e?.code || '').includes('wrong-password') || String(e?.code || '').includes('invalid-credential') ? 'That password isn’t right.' : e?.message || 'Couldn’t delete. Nothing else was changed.')
+    }
+    location.hash = ''; location.reload()
+  })
+  return <Dialog title="Delete your account?" onClose={onClose} actions={<><button class="btn" disabled={a.busy} onClick={onClose}>Cancel</button>
+    <button class="btn danger" disabled={a.busy || !sure || !pw} onClick={go}>{a.busy ? <Spinner /> : null}{a.busy ? msg || 'Deleting…' : 'Delete forever'}</button></>}>
+    <p class="small">This permanently deletes your log, plans, photos, shared progress and comments, then your sign-in. It can’t be undone. Export everything first from Your data if you want a copy.</p>
+    <Field id="del-pw" label="Your password" type="password" value={pw} onInput={setPw} autocomplete="current-password" />
+    <label class="check"><input type="checkbox" checked={sure} onChange={e => setSure((e.target as HTMLInputElement).checked)} /><span class="small">I understand this can’t be undone</span></label>
+    {a.error && <p class="over small" style="margin-top:8px">{a.error}</p>}
+  </Dialog>
+}
+
+/* ---------------- invite links ---------------- */
+
+const JOIN_KEY = 'sp.join'
+/** Keep an invite code from the link until the person has an account to connect with, even across sign-up and email confirmation. */
+function captureJoin() {
+  const m = location.hash.match(/join=([a-z0-9]{16,40})/)
+  if (!m) return
+  saveLocal(JOIN_KEY, m[1]); history.replaceState(null, '', location.pathname); window.dispatchEvent(new Event('sp-join'))
+}
+captureJoin()
+window.addEventListener('hashchange', captureJoin)
+
+function JoinCard() {
+  const [c, setC] = useState(safeLocal<string>(JOIN_KEY, ''))
+  const [inv, setInv] = useState<{ from: string; name: string } | null | undefined>(undefined)
+  const a = useAsync()
+  useEffect(() => { const on = () => setC(safeLocal<string>(JOIN_KEY, '')); window.addEventListener('sp-join', on); return () => window.removeEventListener('sp-join', on) }, [])
+  useEffect(() => { if (c) { setInv(undefined); people.peek(c).then(setInv) } }, [c])
+  if (!c || inv === undefined) return null
+  const clear = () => { saveLocal(JOIN_KEY, ''); setC('') }
+  if (!inv) return <section class="card" aria-label="Invite"><p class="small">That invite link has been used or cancelled. Ask for a new one.</p><button class="btn slim" style="margin-top:10px" onClick={clear}>OK</button></section>
+  return <section class="card hero" aria-label="Invite">
+    <div class="head"><IUser /><h2>Connect with {inv.name}?</h2></div>
+    <p class="small muted">You’ll each see the other’s shared progress and can comment on sessions. Your full log stays private, and either of you can disconnect any time.</p>
+    <div class="row" style="margin-top:12px"><button class="btn" disabled={a.busy} onClick={clear}>Not now</button>
+      <button class="btn primary grow" disabled={a.busy} onClick={() => a.run(async () => { await people.join(c); clear(); toast('Connected with ' + inv.name, 'good'); refreshComments() })}>{a.busy ? <Spinner /> : null}Connect</button></div>
+    {a.error && <p class="over small" style="margin-top:8px">{a.error}</p>}
   </section>
 }
 
@@ -140,8 +202,9 @@ async function gate(u: typeof auth.currentUser) {
 shell.web = true
 shell.auth = () => <AuthScreen />
 shell.you = () => <AccountCard />
-shell.banner = () => <InstallHint />
-shell.welcome = () => <ImportBackupCard welcome />
+shell.banner = () => <><JoinCard /><InstallHint /></>
+peers.list = async () => (await people.list()).map(p => p.uid)
+shell.welcome = () => <><JoinCard /><ImportBackupCard welcome /></>
 
 mount()
 let lastUid: string | null | undefined
@@ -153,4 +216,4 @@ account.onChange(u => {
 })
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => { /* works without it */ })
-void h
+void h; void Fragment

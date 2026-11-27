@@ -63,12 +63,22 @@ export async function stopSharing() {
   saveLocal('sp.shareHash', '')
 }
 
+/** Where other people's documents come from: the web app lists only people you've connected with; in Claude, everyone on the artifact. */
+export const peers: { list?: () => Promise<string[]> } = {}
+async function peerDocs(name: 'shares' | 'comments'): Promise<{ docs: { id: string; data: () => Any }[] }> {
+  const db = S.rt?.db
+  if (!peers.list) return db.collection(name).get()
+  const ids = [...new Set([...(await peers.list()), ...(S.rt?.uid ? [S.rt.uid] : [])])]
+  const got = await Promise.all(ids.map(id => db.doc(name + '/' + id).get().catch(() => null)))
+  return { docs: got.filter((d: Any) => d?.exists).map((d: Any) => ({ id: d.id, data: () => d.data() })) }
+}
+
 /** Shared summaries from other people this viewer can see. */
 export async function loadShares(): Promise<ShareDoc[]> {
   const db = S.rt?.db
   if (!db) return []
   try {
-    const snap = await db.collection('shares').get()
+    const snap = await peerDocs('shares')
     return snap.docs.map((d: Any) => d.data() as ShareDoc).filter((x: ShareDoc) => x?.kind === 'share' && x.uid !== S.rt?.uid && Array.isArray(x.sessions))
   } catch { return [] }
 }
@@ -78,7 +88,7 @@ export async function allComments(): Promise<Comment[]> {
   const db = S.rt?.db
   if (!db) return []
   try {
-    const snap = await db.collection('comments').get()
+    const snap = await peerDocs('comments')
     const out: Comment[] = []
     for (const d of snap.docs) {
       const v = d.data() as Any

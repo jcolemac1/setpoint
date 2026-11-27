@@ -306,7 +306,7 @@ ul.tight li{margin-bottom:3px}
 .paceopt .t{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .paceopt .t b{font:700 22px/1.1 var(--num);letter-spacing:.01em}
 .paceopt .t .when{color:var(--soft);font-size:14px}
-.paceopt .tag{align-self:center;font-size:12px;font-weight:600;color:var(--goldink);background:var(--gold);border-radius:999px;padding:2px 8px}
+.paceopt .tag{align-self:center;font-size:13px;font-weight:600;color:var(--goldink);background:var(--gold);border-radius:999px;padding:2px 8px}
 .paceopt .nums{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 4px;font-size:14px}
 .paceopt .nums span{color:var(--ink);font-weight:600}
 .verdict{border-radius:16px;padding:14px;margin:6px 0 12px;border:1px solid var(--line2);background:var(--card)}
@@ -318,7 +318,7 @@ ul.tight li{margin-bottom:3px}
 .goalhead .big{font:700 34px/1.05 var(--num)}
 .stepper{display:inline-flex;align-items:center;gap:4px;background:var(--raise);border-radius:12px;padding:2px}
 .stepper button{width:44px;height:44px;border-radius:10px;font-size:22px;color:var(--gold2)}
-.stepper input{width:64px;text-align:center;background:transparent;border:0;font:700 22px var(--num);color:var(--ink)}
+.stepper input{width:64px;height:44px;text-align:center;background:transparent;border:0;font:700 22px var(--num);color:var(--ink)}
 .miles{list-style:none;margin:8px 0 0;padding:0}
 .miles li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line2);font-size:14px}
 .miles li span:last-child{color:var(--ink);font-weight:600;text-align:right}
@@ -331,3 +331,4 @@ ul.tight li{margin-bottom:3px}
 .pitch{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:12px}
 .pitch li{font-size:15px;color:var(--soft);padding-left:16px;border-left:2px solid #4a3f27}
 .pitch b{color:var(--ink);display:block}
+.tap{display:inline-block;padding:13px 6px;margin:-13px -2px}

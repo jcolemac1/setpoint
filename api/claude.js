@@ -14,13 +14,23 @@ async function who(token) {
   return payload
 }
 
-async function isMember(token, email) {
-  // Read the member list as this user, so Firestore's own rules decide.
-  const r = await fetch(`${FIRESTORE}/v1/projects/${PROJECT}/databases/(default)/documents/config/members`, { headers: { authorization: `Bearer ${token}` } })
-  if (!r.ok) return false
-  const doc = await r.json()
-  const list = (doc.fields?.emails?.arrayValue?.values ?? []).map(v => String(v.stringValue || '').toLowerCase())
-  return list.includes(String(email || '').toLowerCase())
+const DAILY = Number(process.env.COACH_DAILY_LIMIT || 60)
+const DOCS = () => `${FIRESTORE}/v1/projects/${PROJECT}/databases/(default)/documents`
+
+/** Count this call against the person's daily allowance. Written as the person, so the database rules guarantee the count only goes up. */
+async function spend(token, uid) {
+  const day = String(Math.floor(Date.now() / 86400000))
+  const path = `usage/${uid}/days/${day}`
+  const r = await fetch(`${DOCS()}/${path}`, { headers: { authorization: `Bearer ${token}` } })
+  const used = r.ok ? Number((await r.json()).fields?.count?.integerValue || 0) : r.status === 404 ? 0 : NaN
+  if (!Number.isFinite(used)) return { ok: false, status: 503, error: 'Couldn’t check your coach allowance. Try again in a minute.' }
+  if (used >= DAILY) return { ok: false, status: 429, error: 'You’ve used today’s ' + DAILY + ' coach requests. They reset at midnight UTC.' }
+  const w = await fetch(`${DOCS()}:commit`, {
+    method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ writes: [{ update: { name: `projects/${PROJECT}/databases/(default)/documents/${path}`, fields: {} }, updateMask: { fieldPaths: [] }, updateTransforms: [{ fieldPath: 'count', increment: { integerValue: '1' } }] }] }),
+  })
+  if (!w.ok) return { ok: false, status: 503, error: 'Couldn’t check your coach allowance. Try again in a minute.' }
+  return { ok: true, left: DAILY - used - 1 }
 }
 
 export default async function handler(req, res) {
@@ -30,7 +40,8 @@ export default async function handler(req, res) {
   let user
   try { user = await who(token) } catch { return res.status(401).json({ error: 'Sign in again to use the coach.' }) }
   if (!user?.email || user.email_verified !== true) return res.status(401).json({ error: 'Confirm your email to use the coach.' })
-  if (!(await isMember(token, user.email))) return res.status(403).json({ error: 'Your account isn’t on this Setpoint’s list.' })
+  const allowance = await spend(token, user.user_id || user.sub)
+  if (!allowance.ok) return res.status(allowance.status).json({ error: allowance.error, code: allowance.status === 429 ? 'quota' : 'unavailable' })
 
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {})
   const prompt = String(body.prompt || '').slice(0, 60000)

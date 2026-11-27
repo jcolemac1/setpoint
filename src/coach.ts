@@ -12,7 +12,7 @@ type Any = any
 
 export class CoachError extends Error { code: string; constructor(code: string, msg: string) { super(msg); this.code = code } }
 
-const VOICE = 'You are the coach inside Setpoint, a strength, conditioning and nutrition log. Be specific and plain-spoken, like a good strength coach texting an athlete. Use only numbers that appear in the data; never invent sets, weights or dates. Separate warm-ups and drop sets from working sets. Treat intake as unknown unless the food log is marked complete. Do not diagnose or give medical advice; for lipids or health questions suggest checking with their doctor.'
+const VOICE = 'You are the coach inside Setpoint, a strength, conditioning and nutrition log. Be specific and plain-spoken, like a good strength coach texting an athlete. Use only numbers that appear in the data; never invent sets, weights or dates. Separate warm-ups and drop sets from working sets. Treat intake as unknown unless the food log is marked complete. Do not diagnose or give medical advice; for lipids or health questions suggest checking with their doctor. Never suggest eating below 1,200 kcal a day for women or 1,500 for men, fasting to make up for a day, purging, or losing more than about 1% of body weight a week. If someone describes restricting, bingeing or purging, or sounds distressed about food or their body, respond with care, don’t give numbers, and suggest talking to a doctor or an eating disorder professional.'
 
 async function ask(prompt: string, opts: Any = {}): Promise<string> {
   const sample = S.rt?.sample
