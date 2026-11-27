@@ -1,0 +1,122 @@
+/**
+ * A plan's life: progress against what's realistic, completion, holding the new set point, the next plan.
+ */
+import type { Plan, PlanRecord } from './types'
+import { S, col, emit, history, savePlan, today, unit, write } from './store'
+import { latestWeight } from './stats'
+import { bestByDay, TRACKED } from './progression'
+import { expenditure } from './insights'
+import { macrosFor, tdeeOf, trackOf, type Milestone, type Model } from './goals'
+import { addDays, dayDiff, round, uid } from './util'
+import { convert } from './units'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Any = any
+
+/** The current value for a model: the 7-day average weight, or the best estimated max for the lift in the last three weeks. */
+export function currentFor(m: Model): number | undefined {
+  if (m.kind === 'weight') {
+    const v = latestWeight(m.unit).avg?.v
+    return v
+  }
+  const keys = TRACKED.find(t => t.id === m.lift)?.keys ?? [m.name.toLowerCase()]
+  const pts = bestByDay(history(), keys, m.unit, 'e1rm').filter(p => p.d >= addDays(today(), -21))
+  return pts.length ? Math.max(...pts.map(p => p.v)) : undefined
+}
+
+export type PlanState =
+  | { kind: 'none' }
+  | { kind: 'active'; plan: Plan; week: number; weeks: number; daysLeft: number; track?: ReturnType<typeof trackOf>; next?: Milestone }
+  | { kind: 'complete'; plan: Plan; reached: boolean; change?: number; weeks: number }
+  | { kind: 'maintain'; plan: Plan; weeks: number; current?: number; inRange?: boolean; ready: boolean }
+
+/** Plans made before the Goal Studio still get a band: built from their weight goal's start, target and date. */
+export function modelOf(p: Plan): Model | undefined {
+  if (p.studio?.model) return p.studio.model
+  const g = p.goals.find(x => x.metric === 'weight' && x.start != null && x.by)
+  if (!g) return undefined
+  const weeks = Math.max(1, dayDiff(g.by!, p.start) / 7)
+  return { kind: 'weight', start: p.start, startW: g.start!, perWeek: round((g.target - g.start!) / weeks, 2), target: g.target, unit: p.unit }
+}
+
+/** Where the current plan stands. A plan is complete when its end date passes or its goal is reached. */
+export function planState(t = today()): PlanState {
+  const p = S.plan
+  if (!p) return { kind: 'none' }
+  const weeks = Math.max(1, Math.round(dayDiff(p.end, p.start) / 7))
+  if (p.mode === 'maintain') {
+    const sp = p.setpoint
+    const current = latestWeight(unit()).avg?.v
+    const inRange = sp && current != null ? Math.abs(current - sp.weight) <= sp.band : undefined
+    return { kind: 'maintain', plan: p, weeks: Math.max(0, Math.floor(dayDiff(t, p.start) / 7)), current, inRange, ready: dayDiff(t, p.start) >= 14 }
+  }
+  const m = modelOf(p)
+  const track = m ? trackOf(m, t, currentFor(m)) : undefined
+  if (t > p.end || track?.track === 'done') return { kind: 'complete', plan: p, reached: track?.track === 'done', change: track?.change, weeks }
+  const week = Math.min(weeks, Math.floor(Math.max(0, dayDiff(t, p.start)) / 7) + 1)
+  const next = p.studio?.milestones.find(x => x.day >= t)
+  return { kind: 'active', plan: p, week, weeks, daysLeft: Math.max(0, dayDiff(p.end, t)), track, next }
+}
+
+function resultOf(p: Plan): PlanRecord['result'] {
+  const u = unit()
+  const w = [...S.days.values()].filter(d => d.day >= p.start && d.day <= today() && d.checkin?.weight).sort((a, b) => a.day < b.day ? -1 : 1)
+  const startW = p.studio?.model?.kind === 'weight' ? p.studio.model.startW : w[0] ? round(convert(w[0].checkin!.weight!, w[0].checkin!.unit, u), 1) : undefined
+  const endW = latestWeight(u).avg?.v
+  const sessions = [...S.days.values()].filter(d => d.day >= p.start && d.day <= today()).reduce((n, d) => n + d.workouts.length, 0)
+  const m = p.studio?.model
+  return {
+    startW, endW, change: startW != null && endW != null ? round(endW - startW, 1) : undefined, sessions,
+    ...(m?.kind === 'lift' ? { liftStart: m.startV, liftEnd: currentFor(m) } : {}),
+  }
+}
+
+/** Keep the plan that's ending, with what it achieved. */
+export async function archivePlan(outcome: PlanRecord['outcome']) {
+  const p = S.plan
+  if (!p) return
+  const id = p.id || uid()
+  const rec: PlanRecord = { kind: 'planRecord', id, plan: { ...p, id }, ended: today(), outcome, result: resultOf(p), at: Date.now() }
+  await write('pl-' + id, rec)
+}
+
+export async function loadPlanRecords(): Promise<PlanRecord[]> {
+  try {
+    const s = await col().where('kind', '==', 'planRecord').get()
+    return s.docs.map((d: Any) => d.data() as PlanRecord).sort((a: PlanRecord, b: PlanRecord) => b.at - a.at)
+  } catch { return [] }
+}
+
+/** Replace the current plan, keeping the old one in history. */
+export async function adoptPlan(next: Plan, outcome: PlanRecord['outcome'] = 'switched') {
+  if (S.plan) await archivePlan(planState().kind === 'complete' ? 'completed' : S.plan.mode === 'maintain' ? 'maintenance-ended' : outcome)
+  await savePlan({ ...next, id: next.id || uid() })
+  emit()
+}
+
+/** Maintenance calories: measured from food and weigh-ins when there are enough, otherwise estimated. */
+export function maintenanceCalories(): { calories?: number; how: string } {
+  const e = expenditure()
+  if (e.conf !== 'none' && e.tdee) return { calories: e.tdee, how: 'measured from your last ' + e.days + ' logged days and ' + e.weighIns + ' weigh-ins' }
+  const i = S.profile?.intake, w = latestWeight(unit()).avg?.v ?? i?.weight
+  const t = i && w ? tdeeOf({ ...i, weight: w }, unit()) : undefined
+  return { calories: t ? Math.round(t / 10) * 10 : undefined, how: 'estimated from your size and training days; it sharpens as you log' }
+}
+
+/** Hold the new weight: same training, calories at maintenance, a band either side that still counts as holding. */
+export async function startMaintenance(weeks = 4) {
+  const p = S.plan
+  if (!p) return
+  const u = unit()
+  const w = latestWeight(u).avg?.v ?? S.profile?.intake?.weight
+  const mc = maintenanceCalories()
+  const t = today()
+  const band = u === 'lb' ? Math.max(2, round((w ?? 180) * 0.012, 0)) : Math.max(1, round((w ?? 80) * 0.012, 1))
+  const next: Plan = {
+    ...p, id: uid(), mode: 'maintain', name: 'Holding ' + (w != null ? round(w, 0) + ' ' + u : 'steady'), start: t, end: addDays(t, weeks * 7),
+    phases: [{ start: t, title: 'Maintenance', targets: mc.calories && w ? macrosFor(mc.calories, w, w, u) : null, note: 'Calories ' + mc.how + '.' }],
+    adjust: [], studio: undefined, goals: p.goals.filter(g => g.metric === 'lift'),
+    setpoint: w != null ? { weight: round(w, 1), band, since: t } : undefined,
+  }
+  await adoptPlan(next, 'completed')
+}

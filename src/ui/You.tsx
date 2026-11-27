@@ -43,7 +43,7 @@ export function You({ onNewBlock, section }: { onNewBlock: () => void; section?:
         <button class="item" onClick={() => setSheet('goals')}><span class="t"><b>Goals and dates</b><small>{S.plan?.goals.length ? S.plan.goals.map(g => g.label).join(', ') : 'None set'}</small></span></button>
         <button class="item" onClick={() => setSheet('nutrition')}><span class="t"><b>Nutrition phases</b><small>{S.plan?.phases.length ? S.plan.phases.map(x => x.title).join(' → ') : 'No targets'}</small></span></button>
         <button class="item" onClick={() => setSheet('gyms')}><span class="t"><b>Gym and plates</b><small>{(p.gyms.list.find(g => g.id === p.gyms.selected) || p.gyms.list[0])?.name}</small></span></button>
-        <button class="item" onClick={onNewBlock}><ISpark /><span class="t"><b>Plan a new block with Claude</b><small>Answer a few questions; review before it replaces anything</small></span></button>
+        <button class="item" onClick={onNewBlock}><ISpark /><span class="t"><b>New plan from a goal</b><small>Say what you want; see what it really takes before anything changes</small></span></button>
       </div>
     </section>
 

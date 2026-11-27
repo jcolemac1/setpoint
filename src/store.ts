@@ -129,7 +129,7 @@ export function saveWeek(w: WeekDoc) { S.weeks.set(w.week, w); emit(); return wr
 export function saveNutri(n: NutriCheck) { S.nutri.set(n.day, n); emit(); return write('n-' + n.day, n) }
 
 /** Runs after any day changes (set by the share module, so the store doesn't import it). */
-export const hooks: { dayChanged?: () => void } = {}
+export const hooks: { dayChanged?: () => void; newPlan?: () => void } = {}
 
 let activeTimer: ReturnType<typeof setTimeout> | undefined
 export function setActive(w: Workout | null, immediate = false) {

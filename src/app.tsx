@@ -2,7 +2,7 @@ import { h, render, Fragment } from 'preact'
 import { shell } from './shell'
 export { shell }
 import { useEffect, useState } from 'preact/hooks'
-import { S, emit, flushOutbox, listen, subscribe, today } from './store'
+import { S, emit, flushOutbox, hooks, listen, subscribe, today } from './store'
 import { Today } from './ui/Today'
 import { Train } from './ui/Train'
 import { Food, AddFoodSheet } from './ui/Food'
@@ -10,7 +10,8 @@ import { Progress } from './ui/Progress'
 import { You } from './ui/You'
 import { WorkoutScreen, SavedSheet } from './ui/Workout'
 import { PlusMenu, CardioSheet, CheckinSheet } from './ui/LogSheets'
-import { Onboarding, Welcome } from './ui/Onboarding'
+import { Welcome } from './ui/Onboarding'
+import { Studio } from './ui/Studio'
 import { Logo, Spinner } from './ui/kit'
 import { ReadinessSheet } from './ui/Readiness'
 import { StarterGate } from './ui/Starter'
@@ -38,6 +39,7 @@ function App() {
   const [trainDay, setTrainDay] = useState(today())
   const [log, setLog] = useState<string | null>(null)
   const [setup, setSetup] = useState(false)
+  hooks.newPlan = () => setSetup(true)
   const [youSection, setYouSection] = useState<string | undefined>()
   const [shared, setShared] = useState<ShareDoc | null>(null)
   useEffect(() => listen(() => force(n => n + 1)), [])
@@ -72,7 +74,7 @@ function App() {
   if (!S.profile || setup) {
     if (shared) return <SharedView share={shared} onClose={() => setShared(null)} />
     if (!setup) return <StarterGate onDone={() => go('today')} fallback={<><Welcome onSetup={() => setSetup(true)} /><div class="onb" style="padding-top:0">{shell.welcome?.()}<SharedWithYou onOpen={setShared} /></div></>} />
-    return <Onboarding nextBlock={!!S.profile} onDone={() => { setSetup(false); go('today') }} />
+    return <Studio onDone={() => { setSetup(false); go('today') }} onCancel={() => setSetup(false)} />
   }
 
   if ((route.workout || S.showWorkout) && S.active) return <WorkoutScreen onClose={() => { S.showWorkout = false; try { if (location.hash === '#workout') location.hash = 'today' } catch { /* ignore */ } setRoute({ tab: 'today', workout: false }); emit() }} />

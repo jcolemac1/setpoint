@@ -146,6 +146,39 @@ export interface Plan {
   adjust?: { start: string; targets: Macros; flex?: Macros; phase?: string }[]
   tests?: TestPlan[]
   steps?: number
+  /** Stable id, so finished plans can be kept and compared. */
+  id?: string
+  /** 'maintain' = holding a set point between goal plans. */
+  mode?: 'goal' | 'maintain'
+  /** How this plan came from the person's own words: their goal, the pace they chose and what on-track looks like. */
+  studio?: StudioRecord
+  /** Maintenance: the weight being held and how far either side still counts as holding. */
+  setpoint?: { weight: number; band: number; since: string }
+}
+
+export interface StudioRecord {
+  words: string
+  headline: string
+  kind: 'lose' | 'gain' | 'recomp' | 'strength' | 'maintain'
+  pace: 'steady' | 'moderate' | 'aggressive'
+  verdict: string
+  assumptions: string[]
+  model?: import('./goals').Model
+  milestones: import('./goals').Milestone[]
+  part?: { n: number; of: number; totalWeeks: number }
+  /** The full goal when this plan is one part of it. */
+  fullChange?: number
+}
+
+/** A plan that has ended, kept for the history of set points. */
+export interface PlanRecord {
+  kind: 'planRecord'
+  id: string
+  plan: Plan
+  ended: string
+  outcome: 'completed' | 'switched' | 'maintenance-ended'
+  result: { startW?: number; endW?: number; change?: number; liftStart?: number; liftEnd?: number; sessions: number }
+  at: number
 }
 
 export interface TestPlan { id: string; lift: string; date: string; goal?: number }

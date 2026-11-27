@@ -122,7 +122,7 @@ export function trackOf(m: Model, day: string, current: number | undefined): { t
   if (change < -noise(m)) return { track: 'wrong-way', change, exp, text: 'Moving the other way. Check the last two weeks of food logs before changing anything.' }
   if (change < exp.low) return { track: 'behind', change, exp, text: 'Slower than planned: ' + amt(change, u) + ' so far, against ' + range + ' expected by now. One honest week usually closes this.' }
   if (change > exp.high) return { track: 'ahead', change, exp, text: 'Ahead of plan: ' + amt(change, u) + ' so far' + (m.kind === 'weight' && dir < 0 ? '. Faster isn’t better here; make sure you’re eating your target.' : '.') }
-  return { track: 'on', change, exp, text: 'On track: ' + amt(change, u) + ' so far, inside the ' + range + ' expected by week ' + Math.round(exp.weeks) + '.' }
+  return { track: 'on', change, exp, text: 'On track: ' + amt(change, u) + ' so far, inside the ' + range + ' expected after ' + Math.round(exp.weeks) + ' weeks.' }
 }
 
 /** Check-points every four weeks (and at the end) with the range that counts as on track. */

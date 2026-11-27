@@ -5,6 +5,7 @@ import { goalStatus, latestWeight, reviewH, totals, weekStats, weeklyRate } from
 import { findPRs, review } from './progression'
 import { addDays, round, shortDate, uid, WEEKDAYS } from './util'
 import { convert } from './units'
+import { readGoalLocally, type GoalRead } from './goals'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any
@@ -248,3 +249,32 @@ export async function macroIdeas(rem: Macros, liked: string[]): Promise<MacroIde
 }
 
 export { cardioWeek }
+
+/* ---------------- goals in plain words ---------------- */
+
+/** Turns "lose 20 pounds", "look leaner" or "bigger glutes by summer" into numbers the realism engine can work with. */
+export async function readGoal(words: string, about: { unit: Unit; weight?: number; sex?: string; age?: number; experience: string; today: string; lifts?: { name: string; load: number; reps: number }[] }): Promise<GoalRead> {
+  const local = readGoalLocally(words, about.unit, about.weight)
+  const prompt = VOICE + '\n\nSomeone described what they want in their own words. Translate it into measurable targets. Most people state goals vaguely ("look leaner", "get toned", "lose some weight"); pick sensible, conservative numbers and say what you assumed in one short sentence each. Do not judge whether their timeline is realistic; another step does that.\n' +
+    'Return JSON: {"kind": "lose"|"gain"|"recomp"|"strength"|"maintain", "headline": short phrase in their spirit with the number (e.g. "Lose 20 lb", "Lean out: about 8 lb of fat", "Bench 225 lb"), "weightChange": signed number in ' + about.unit + ' or null, "lift": {"id": "bench"|"squat"|"deadlift"|"ohp"|other short id, "name": string, "target": number in ' + about.unit + '} or null, "waistChange": signed number in ' + (about.unit === 'lb' ? 'in' : 'cm') + ' or null, "wishWeeks": weeks until the date they mentioned (today is ' + about.today + ') or null if none, "focus": up to 4 body areas or qualities, "assumptions": up to 3 short sentences}.\n' +
+    'Guides: "leaner"/"toned"/"defined" with no number = lose about 5-8% of body weight while keeping strength; "bigger"/"build muscle" for a specific area = recomp unless they want to gain weight; a lift number = strength. For weight loss, a sensible goal weight never goes below a healthy BMI.\n\n' +
+    'Their words: ' + JSON.stringify(words) + '\nAbout them: ' + JSON.stringify(about)
+  try {
+    const g = await askJson<Any>(prompt, { modelTier: 'quick' })
+    const kind = ['lose', 'gain', 'recomp', 'strength', 'maintain'].includes(g?.kind) ? g.kind : local.kind
+    const n = (v: Any) => typeof v === 'number' && Number.isFinite(v) ? v : undefined
+    let weightChange = n(g?.weightChange)
+    if (weightChange != null && about.weight && Math.abs(weightChange) > about.weight * 0.35) weightChange = Math.sign(weightChange) * round(about.weight * 0.35, 0)
+    if (kind === 'lose' && weightChange != null) weightChange = -Math.abs(weightChange)
+    if (kind === 'gain' && weightChange != null) weightChange = Math.abs(weightChange)
+    const lift = g?.lift && n(g.lift.target) ? { id: String(g.lift.id || 'lift').toLowerCase().slice(0, 20), name: String(g.lift.name || g.lift.id).slice(0, 40), target: round(g.lift.target, 1) } : undefined
+    return {
+      kind, headline: String(g?.headline || local.headline).slice(0, 60), weightChange: weightChange ?? local.weightChange, lift: lift ?? local.lift,
+      waistChange: n(g?.waistChange), wishWeeks: n(g?.wishWeeks) && g.wishWeeks > 0 ? Math.round(g.wishWeeks) : local.wishWeeks,
+      focus: Array.isArray(g?.focus) ? g.focus.slice(0, 4).map((x: Any) => String(x).slice(0, 24)) : [],
+      assumptions: Array.isArray(g?.assumptions) ? g.assumptions.slice(0, 3).map((x: Any) => String(x).slice(0, 200)) : local.assumptions,
+    }
+  } catch {
+    return local
+  }
+}
