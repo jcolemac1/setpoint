@@ -96,7 +96,8 @@ export async function membership(u: User): Promise<{ ok: true; m: Members } | { 
 
 /* ---------------- people: invites and connections ---------------- */
 
-const code = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 30]).join('')
+/** 24 characters from a 30-letter alphabet: about 117 bits, far past guessing. (The rules require at least 16.) */
+const code = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 30]).join('')
 export interface Person { uid: string; name: string; since: number }
 
 export const people = {

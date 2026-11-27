@@ -14,7 +14,7 @@ async function who(token) {
   return payload
 }
 
-const DAILY = Number(process.env.COACH_DAILY_LIMIT || 60)
+const DAILY = Number(process.env.COACH_DAILY_LIMIT || 40)
 const DOCS = () => `${FIRESTORE}/v1/projects/${PROJECT}/databases/(default)/documents`
 
 /** Count this call against the person's daily allowance. Written as the person, so the database rules guarantee the count only goes up. */

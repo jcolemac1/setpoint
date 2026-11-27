@@ -40,9 +40,9 @@ service cloud.firestore {
       allow create: if signedIn() && me() == uid && day == string(math.floor(request.time.toMillis() / 86400000)) && request.resource.data.count == 1 && request.resource.data.keys().hasOnly(['count']);
       allow update: if signedIn() && me() == uid && request.resource.data.count == resource.data.count + 1 && request.resource.data.keys().hasOnly(['count']);
     }
-    // Left from the invite-only start: read-only now, used to recognise the original owner.
+    // Left from the invite-only start: read-only, and only by the people on it.
     match /config/members {
-      allow read: if signedIn();
+      allow read: if signedIn() && request.auth.token.email.lower() in resource.data.emails;
     }
   }
 }

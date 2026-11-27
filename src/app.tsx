@@ -42,7 +42,8 @@ function App() {
   hooks.newPlan = () => setSetup(true)
   const [youSection, setYouSection] = useState<string | undefined>()
   const [shared, setShared] = useState<ShareDoc | null>(null)
-  useEffect(() => listen(() => force(n => n + 1)), [])
+  // Re-check once listening: sign-in can resolve before this first effect runs, and that change must not be lost.
+  useEffect(() => { const off = listen(() => force(n => n + 1)); force(n => n + 1); return off }, [])
   // Once the log is loaded: refresh the shared summary (if on) and pick up comments. Then every few minutes.
   useEffect(() => {
     if (S.status !== 'ready' || !S.profile) return
