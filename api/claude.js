@@ -59,8 +59,12 @@ export default async function handler(req, res) {
     body: JSON.stringify({ model: process.env.CLAUDE_MODEL_OVERRIDE || MODELS[tier], max_tokens: tier === 'complex' ? 4000 : 2000, messages: [{ role: 'user', content }] }),
   })
   const out = await r.json().catch(() => ({}))
+  const msg = String(out?.error?.message || '')
+  if (!r.ok) console.error('Anthropic', r.status, msg)
+  // Out of credits or over the Console spend limit: that's the owner's to fix, not something to show members.
+  if (!r.ok && /credit balance|billing|usage limit|spend limit/i.test(msg)) return res.status(503).json({ error: 'The coach is paused for now. Logging and everything else still work.', code: 'paused' })
   if (r.status === 429 || r.status === 529) return res.status(429).json({ error: 'Claude is busy. Try again in a minute.' })
-  if (!r.ok) return res.status(502).json({ error: out?.error?.message ? 'Claude: ' + out.error.message : 'Claude couldn’t answer.' })
+  if (!r.ok) return res.status(502).json({ error: msg ? 'Claude: ' + msg : 'Claude couldn’t answer.' })
   const text = (out.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim()
   if (!body.json) return res.status(200).json({ text })
   const m = text.match(/\{[\s\S]*\}|\[[\s\S]*\]/)
