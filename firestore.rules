@@ -34,10 +34,10 @@ service cloud.firestore {
       allow create: if signedIn() && (me() == owner || (me() == viewer && get(/databases/$(database)/documents/invites/$(request.resource.data.code)).data.from == owner));
       allow delete: if signedIn() && (me() == owner || me() == viewer);
     }
-    // Coach calls per person per day. The count can only start at 1 today and go up by 1, so it can't be reset.
+    // Coach calls per person per day. A count starts at 1 and only goes up by 1, and can't be deleted, so it can't be reset.
     match /usage/{uid}/days/{day} {
       allow read: if signedIn() && me() == uid;
-      allow create: if signedIn() && me() == uid && day == string(math.floor(request.time.toMillis() / 86400000)) && request.resource.data.count == 1 && request.resource.data.keys().hasOnly(['count']);
+      allow create: if signedIn() && me() == uid && request.resource.data.count == 1 && request.resource.data.keys().hasOnly(['count']);
       allow update: if signedIn() && me() == uid && request.resource.data.count == resource.data.count + 1 && request.resource.data.keys().hasOnly(['count']);
     }
     // Left from the invite-only start: read-only, and only by the people on it.
