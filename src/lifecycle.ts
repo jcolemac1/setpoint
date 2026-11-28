@@ -1,5 +1,5 @@
 /**
- * A plan's life: progress against what's realistic, completion, holding the new set point, the next plan.
+ * A plan's life: the setpoint, progress against what's realistic, the checkpoint, holding there, the next setpoint.
  */
 import type { Plan, PlanRecord } from './types'
 import { S, col, emit, history, savePlan, today, unit, write } from './store'
@@ -58,7 +58,7 @@ export function planState(t = today()): PlanState {
   return { kind: 'active', plan: p, week, weeks, daysLeft: Math.max(0, dayDiff(p.end, t)), track, next }
 }
 
-function resultOf(p: Plan): PlanRecord['result'] {
+export function resultOf(p: Plan): PlanRecord['result'] {
   const u = unit()
   const w = [...S.days.values()].filter(d => d.day >= p.start && d.day <= today() && d.checkin?.weight).sort((a, b) => a.day < b.day ? -1 : 1)
   const startW = p.studio?.model?.kind === 'weight' ? p.studio.model.startW : w[0] ? round(convert(w[0].checkin!.weight!, w[0].checkin!.unit, u), 1) : undefined

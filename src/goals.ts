@@ -125,7 +125,7 @@ export function trackOf(m: Model, day: string, current: number | undefined): { t
   return { track: 'on', change, exp, text: 'On track: ' + amt(change, u) + ' so far, inside the ' + range + ' expected after ' + Math.round(exp.weeks) + ' weeks.' }
 }
 
-/** Check-points every four weeks (and at the end) with the range that counts as on track. */
+/** Milestones every four weeks (and at the end) with the range that counts as on track. */
 export function milestonesFor(m: Model, end: string): Milestone[] {
   const out: Milestone[] = []
   const total = Math.max(1, Math.round(dayDiff(end, m.start) / 7))
@@ -230,7 +230,7 @@ function weightReality(x: RealityInput, change: number, tdee: number | undefined
     }
   } else verdictText = amt(change, u) + (losing ? ' of fat' : '') + ' takes ' + Math.min(...options.map(o => o.part?.totalWeeks ?? o.weeks)) + '–' + Math.max(...options.map(o => o.part?.totalWeeks ?? o.weeks)) + ' weeks depending on pace. Pick the one you can live with.'
   if (options.some(o => o.floored)) notes.push('Calories never go below ' + calorieFloorFor(x.sex) + ' a day, so the faster paces are capped.')
-  if (options.some(o => o.part)) notes.push('Big goals run as one plan of up to ' + (losing ? MAX_CUT_WEEKS : MAX_GAIN_WEEKS) + ' weeks, then a few weeks holding your new weight, then the next plan. The breaks are what make the result stick.')
+  if (options.some(o => o.part)) notes.push('Big goals run in stages: a setpoint of up to ' + (losing ? MAX_CUT_WEEKS : MAX_GAIN_WEEKS) + ' weeks to a checkpoint, a few weeks holding there, then the next setpoint. The holds are what make the result stick.')
   if (!tdee) notes.push('Add age and height for calorie targets.')
   const recommended: Pace = verdict === 'tight' ? 'aggressive' : 'moderate'
   return { headline: x.read.headline, verdict, verdictText, options, recommended, tdee, notes }

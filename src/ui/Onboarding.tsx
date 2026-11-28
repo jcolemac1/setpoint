@@ -26,7 +26,7 @@ export function Welcome({ onSetup }: { onSetup: () => void }) {
     <div class="brand"><Logo />Setpoint</div>
     <h1>{inbox ? 'Welcome back' : 'Goals you can actually hit'}</h1>
     <p class="muted">{inbox ? 'Your history from the old Setpoint is ready to move in: ' + inbox.summary + '.' : 'Tell us what you want in your own words: lose 20 pounds, look leaner, bench 225. Setpoint shows you what it really takes, builds the training and food plan, and tells you every week whether you’re on track.'}</p>
-    {!inbox && <ul class="pitch"><li><b>An honest timeline.</b> Most people quit when month one shows 4 pounds instead of 20. Here you’ll know 4 was right on track.</li><li><b>A real plan.</b> Lifts, cardio and calories built around your week, adjusted from your actual weigh-ins.</li><li><b>Plan, hold, repeat.</b> Finish a plan, hold your new set point, then start the next one.</li></ul>}
+    {!inbox && <ul class="pitch"><li><b>An honest timeline.</b> Most people quit when month one shows 4 pounds instead of 20. Here you’ll know 4 was right on track.</li><li><b>A real plan.</b> Lifts, cardio and calories built around your week, adjusted from your actual weigh-ins.</li><li><b>Setpoint to checkpoint.</b> Lock in a setpoint, reach the checkpoint, hold it while it sticks, then set the next one.</li></ul>}
     {inbox ? <>
       <button class="btn primary block" style="margin-top:20px" disabled={a.busy || !!done} onClick={() => a.run(async () => { await runImport(setDone); })}>{a.busy ? <Spinner /> : null}{a.busy ? done || 'Moving your history…' : 'Bring over my history'}</button>
       <button class="btn block" style="margin-top:10px" disabled={a.busy} onClick={onSetup}>Start fresh instead</button>

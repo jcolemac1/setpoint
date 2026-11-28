@@ -61,7 +61,7 @@ test('big goals split into plans of at most 16 weeks with maintenance between', 
   const steady = rc.options[0]
   assert.ok(steady.part && steady.part.of > 1)
   assert.equal(steady.weeks, G.MAX_CUT_WEEKS)
-  assert.ok(rc.notes.some(n => /holding your new weight/.test(n)))
+  assert.ok(rc.notes.some(n => /checkpoint, a few weeks holding there, then the next setpoint/.test(n)))
 })
 
 test('trackOf: early, behind, ahead, wrong way, done', () => {

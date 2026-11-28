@@ -32,6 +32,8 @@ export interface State {
   version: number
   showWorkout: boolean
   saved: { w: Workout; day: string; prs: string[] } | null
+  /** A plan moment to share: a new setpoint, or a checkpoint reached. */
+  moment: import('./cards').MomentData | null
 }
 
 flexHook.isFlex = (d: string) => !!S.days.get(d)?.flex
@@ -39,7 +41,7 @@ flexHook.isFlex = (d: string) => !!S.days.get(d)?.flex
 export const S: State = {
   status: 'connecting', rt: null, profile: null, profileLoaded: false, plan: null, presets: null,
   days: new Map(), weeks: new Map(), nutri: new Map(), readyFor: null, comments: [], archive: [], active: safeLocal<Workout | null>('sp.active', null),
-  inbox: null, planUpdate: null, stale: false, readOnly: false, toast: null, version: 0, showWorkout: false, saved: null,
+  inbox: null, planUpdate: null, stale: false, readOnly: false, toast: null, version: 0, showWorkout: false, saved: null, moment: null,
 }
 
 const listeners = new Set<() => void>()

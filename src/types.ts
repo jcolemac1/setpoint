@@ -148,7 +148,7 @@ export interface Plan {
   steps?: number
   /** Stable id, so finished plans can be kept and compared. */
   id?: string
-  /** 'maintain' = holding a set point between goal plans. */
+  /** 'maintain' = holding at a checkpoint between setpoints. */
   mode?: 'goal' | 'maintain'
   /** How this plan came from the person's own words: their goal, the pace they chose and what on-track looks like. */
   studio?: StudioRecord
@@ -170,7 +170,7 @@ export interface StudioRecord {
   fullChange?: number
 }
 
-/** A plan that has ended, kept for the history of set points. */
+/** A plan that has ended, kept as a checkpoint in the plan history. */
 export interface PlanRecord {
   kind: 'planRecord'
   id: string

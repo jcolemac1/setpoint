@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Workout } from '../types'
-import { KIND_NAME, cardAlt, cardData, drawCard, fileName, kindsFor, type CardFormat, type CardKind } from '../cards'
+import { KIND_NAME, cardAlt, cardData, drawCard, fileName, kindsFor, momentAlt, type CardData, type CardFormat, type CardKind, type MomentData } from '../cards'
 import { toast } from '../store'
 import { ICamera, ICopy, IDownload, IShare } from '../icons'
 import { Seg, Spinner } from './kit'
@@ -13,9 +13,11 @@ const canShareFiles = () => {
   try { return typeof navigator.share === 'function' && !!navigator.canShare?.({ files: [new File([new Uint8Array(1)], 'x.png', { type: 'image/png' })] }) } catch { return false }
 }
 
-export function ShareCards({ w, day }: { w: Workout; day: string }) {
-  const d = useMemo(() => cardData(w, day), [w, day])
-  const kinds = useMemo(() => kindsFor(d), [d])
+export function ShareCards(props: { w: Workout; day: string } | { moment: MomentData }) {
+  const moment = 'moment' in props ? props.moment : null
+  const d = useMemo<CardData | MomentData>(() => moment ?? cardData((props as { w: Workout }).w, (props as { day: string }).day), [moment, 'w' in props ? props.w : null])
+  const kinds = useMemo<CardKind[]>(() => moment ? [moment.kind] : kindsFor(d as CardData), [d])
+  const alt = (x: CardKind) => moment ? momentAlt(moment) : cardAlt(x, d as CardData)
   const [f, setF] = useState<CardFormat>('story')
   const [img, setImg] = useState<HTMLImageElement | null>(null)
   const [photoN, setPhotoN] = useState(0)
@@ -93,14 +95,14 @@ export function ShareCards({ w, day }: { w: Workout; day: string }) {
 
   const photoInput = <input type="file" accept="image/*" style="position:absolute;inset:0;opacity:0" aria-label="Choose a photo" onChange={pickPhoto} />
   return <div class="sharecards">
-    <div class="chips" role="tablist" aria-label="Card">
-      {kinds.map((x, i) => <button role="tab" aria-selected={i === cur} class={'chip' + (i === cur ? ' on' : '')} onClick={() => go(i)}>{KIND_NAME[x]}{x === 'records' ? ' · ' + d.records.length : ''}</button>)}
-    </div>
+    {kinds.length > 1 && <div class="chips" role="tablist" aria-label="Card">
+      {kinds.map((x, i) => <button role="tab" aria-selected={i === cur} class={'chip' + (i === cur ? ' on' : '')} onClick={() => go(i)}>{KIND_NAME[x]}{x === 'records' ? ' · ' + (d as CardData).records.length : ''}</button>)}
+    </div>}
     <div class={'cards ' + f} ref={row} onScroll={onScroll}>
       {kinds.map(x => {
         const e = cache.current.get(keyOf(x))
         return <figure class={x === 'sticker' ? 'sticker' : f}>
-          {e ? <img src={e.url} alt={KIND_NAME[x] + ' card. ' + cardAlt(x, d)} />
+          {e ? <img src={e.url} alt={KIND_NAME[x] + ' card. ' + alt(x)} />
             : x === 'photo' && !img ? <label class="ph add"><ICamera size={28} /><span>Add a photo from the gym</span>{photoInput}</label>
               : <div class="ph"><Spinner label="Drawing card" /></div>}
         </figure>

@@ -12,7 +12,8 @@ import { WorkoutScreen, SavedSheet } from './ui/Workout'
 import { PlusMenu, CardioSheet, CheckinSheet } from './ui/LogSheets'
 import { Welcome } from './ui/Onboarding'
 import { Studio } from './ui/Studio'
-import { Logo, Spinner } from './ui/kit'
+import { Logo, Sheet, Spinner } from './ui/kit'
+import { ShareCards } from './ui/ShareCards'
 import { ReadinessSheet } from './ui/Readiness'
 import { StarterGate } from './ui/Starter'
 import { SharedView, SharedWithYou } from './ui/Share'
@@ -115,6 +116,7 @@ function App() {
     {log === 'cardio' && <CardioSheet day={day} onClose={() => setLog(null)} />}
     {log === 'checkin' && <CheckinSheet day={day} onClose={() => setLog(null)} />}
     {S.saved && <SavedSheet />}
+    {S.moment && <MomentSheet />}
     {S.readyFor && <ReadinessSheet />}
     {S.toast && <div class={'toast ' + (S.toast.tone || '')} role="status">{S.toast.text}{S.toast.undo && <button class="btn ghost slim" onClick={() => { S.toast!.undo!(); S.toast = null; emit() }}>{S.toast.action || 'Undo'}</button>}</div>}
   </>
@@ -142,4 +144,16 @@ export function connect(rt: NonNullable<typeof S.rt>) {
   S.status = 'loading'; emit()
   subscribe()
   flushOutbox()
+}
+
+/** The start and the finish of a plan, ready to share: a new setpoint, or a checkpoint reached. */
+function MomentSheet() {
+  const m = S.moment!
+  const close = () => { S.moment = null; emit() }
+  return <Sheet title={m.kind === 'setpoint' ? 'Setpoint locked in' : 'Checkpoint reached'} onClose={close} footer={<button class="btn" onClick={close}>Done</button>}>
+    <p class="small muted" style="margin-bottom:12px">{m.kind === 'setpoint'
+      ? 'Week 1 starts ' + (m.start === today() ? 'today' : longDate(m.start)) + '. Share where you’re starting from, so the checkpoint means more.'
+      : 'Banked. Hold here for a few weeks so it sticks, then set your next setpoint.'}</p>
+    <ShareCards moment={m} />
+  </Sheet>
 }

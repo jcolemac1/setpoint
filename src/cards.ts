@@ -3,24 +3,30 @@
  * (Story 1080×1920, Post 1080×1350; the sticker has a clear background), in the logo's gold.
  * Nothing here leaves the phone unless the person shares it. Body weight is never printed.
  */
-import type { Unit, Workout } from './types'
+import type { Plan, PlanRecord, Unit, Workout } from './types'
 import { S, history, today, unit } from './store'
 import { e1rm, findRecords, isWork, type LiftRecord } from './progression'
 import { currentFor, modelOf } from './lifecycle'
-import { expected, trackOf } from './goals'
+import { PACE_NAME, expected, trackOf, type Model } from './goals'
 import { volumeOf } from './muscles'
-import { latestWeight } from './stats'
+import { avgSeries, latestWeight } from './stats'
 import { BULL_IMG } from './ui/logo'
 import { BULL_DETAILS, BULL_SILHOUETTE, HORN_TIP } from './bull'
 import { addDays, dayDiff, fullDate, round, shortDate } from './util'
 
-export type CardKind = 'summary' | 'records' | 'plan' | 'photo' | 'sticker'
+export type CardKind = 'summary' | 'records' | 'plan' | 'photo' | 'sticker' | 'setpoint' | 'checkpoint'
 export type CardFormat = 'story' | 'post'
 export const SIZE: Record<CardFormat, [number, number]> = { story: [1080, 1920], post: [1080, 1350] }
 
 export interface CardLift { name: string; sets: number; top: string; record: boolean }
 /** The on-track range over the plan, as change from the start (signed: negative for a loss). */
-export interface CardChart { weeks: number; dir: number; full: number; unit: Unit; pts: { w: number; low: number; high: number; mid: number }[]; nowW: number; nowV?: number }
+export interface CardChart {
+  weeks: number; dir: number; full: number; unit: Unit; pts: { w: number; low: number; high: number; mid: number }[]
+  /** Where "now" is, in weeks; below zero leaves it off. */
+  nowW: number; nowV?: number
+  /** The path actually taken, as progress toward the goal by week. */
+  actual?: { w: number; v: number }[]
+}
 export interface CardPlan { headline: string; week: number; weeks: number; workout: number; status?: string; change?: string; maintain?: boolean; chart?: CardChart; next?: string }
 export interface CardData {
   title: string; day: string; unit: Unit
@@ -63,18 +69,15 @@ function planFor(w: Workout, day: string): CardPlan | undefined {
   if (p.mode === 'maintain') {
     const sp = p.setpoint, cur = latestWeight(unit()).avg?.v
     const holding = sp && cur != null && dayDiff(today(), day) <= 2 && Math.abs(cur - sp.weight) <= sp.band
-    return { headline: 'Holding my set point', week, weeks, workout, maintain: true, status: holding ? 'Holding steady' : undefined }
+    return { headline: 'Holding my checkpoint', week, weeks, workout, maintain: true, status: holding ? 'Holding steady' : undefined }
   }
   const out: CardPlan = { headline: p.studio?.headline || p.name, week, weeks, workout }
   const nx = p.studio?.milestones?.find(x => x.day > day)
-  if (nx) out.next = 'Next check-point ' + shortDate(nx.day) + ': ' + nx.label
+  if (nx) out.next = 'Next milestone ' + shortDate(nx.day) + ': ' + nx.label
   const m = modelOf(p)
   if (!m) return out
-  const span = Math.max(1, Math.round(dayDiff(p.end, m.start) / 7))
-  const delta = m.kind === 'weight' ? m.target - m.startW : m.target - m.startV
-  const dir = Math.sign(delta) || -1
-  const pts = Array.from({ length: span + 1 }, (_, i) => { const e = expected(m, addDays(m.start, i * 7)); return { w: i, low: e.low, high: e.high, mid: e.mid } })
-  out.chart = { weeks: span, dir, full: Math.abs(delta), unit: m.unit, pts, nowW: Math.min(span, Math.max(0, dayDiff(day, m.start) / 7)) }
+  const ch = chartOf(m, p.end), dir = ch.dir
+  out.chart = { ...ch, nowW: Math.min(ch.weeks, Math.max(0, dayDiff(day, m.start) / 7)) }
   // Status reflects where things stand now, so it only goes on cards for recent sessions, and only when it's good news.
   if (dayDiff(today(), day) <= 2) {
     const t = trackOf(m, today(), currentFor(m))
@@ -87,11 +90,77 @@ function planFor(w: Workout, day: string): CardPlan | undefined {
   return out
 }
 
+function chartOf(m: Model, end: string): CardChart {
+  const span = Math.max(1, Math.round(dayDiff(end, m.start) / 7))
+  const delta = m.kind === 'weight' ? m.target - m.startW : m.target - m.startV
+  const pts = Array.from({ length: span + 1 }, (_, i) => { const e = expected(m, addDays(m.start, i * 7)); return { w: i, low: e.low, high: e.high, mid: e.mid } })
+  return { weeks: span, dir: Math.sign(delta) || -1, full: Math.abs(delta), unit: m.unit, pts, nowW: -1 }
+}
+
+/* ---------------- the start and the finish of a plan: setpoint and checkpoint ---------------- */
+
+export interface MomentData {
+  kind: 'setpoint' | 'checkpoint'
+  title: string; day: string; unit: Unit
+  headline: string; start: string; end: string; weeks: number
+  pace?: string; part?: string; first?: string
+  chart?: CardChart
+  /** The checkpoint's headline number: how far the plan moved you. */
+  hero?: { value: string; unit: string; tail: string }
+  reached?: boolean; workouts?: number; records?: number
+}
+
+/** A new plan, shared as the setpoint: what, how long, and what on track looks like. */
+export function setpointData(p: Plan): MomentData {
+  const sd = p.studio, m = modelOf(p), headline = sd?.headline || p.name
+  const first = sd?.milestones?.[0]
+  return {
+    kind: 'setpoint', title: headline, day: p.start, unit: m?.unit ?? p.unit, headline, start: p.start, end: p.end,
+    weeks: Math.max(1, Math.round(dayDiff(p.end, p.start) / 7)),
+    pace: sd ? PACE_NAME[sd.pace] : undefined,
+    part: sd?.part && sd.part.of > 1 ? 'Part ' + sd.part.n + ' of ' + sd.part.of + ' · about ' + sd.part.totalWeeks + ' weeks in all' : undefined,
+    first: first ? 'First milestone ' + shortDate(first.day) + ': ' + first.label : undefined,
+    chart: m ? chartOf(m, p.end) : undefined,
+  }
+}
+
+/** A finished plan, shared as a checkpoint: what it moved, with the path it took inside the on-track range. */
+export function checkpointData(p: Plan, res: PlanRecord['result'], ended: string): MomentData {
+  const sd = p.studio, m = modelOf(p), headline = sd?.headline || p.name, u = m?.unit ?? unit()
+  const end = ended < p.end ? ended : p.end
+  const weeks = Math.max(1, Math.round(dayDiff(end, p.start) / 7))
+  const all = history(), inPlan = all.filter(h => h.day >= p.start && h.day <= end)
+  let records = 0
+  for (const h of inPlan) records += findRecords(h.w, h.day, all, h.w.unit).length
+  let hero: MomentData['hero'], reached = false
+  const chart = m ? chartOf(m, p.end) : undefined
+  if (m?.kind === 'weight' && res.change != null) {
+    const losing = m.target < m.startW
+    reached = (losing ? -res.change : res.change) >= Math.abs(m.target - m.startW) - 0.05
+    hero = { value: (res.change < 0 ? '−' : res.change > 0 ? '+' : '') + num(Math.abs(round(res.change, 1))), unit: m.unit, tail: 'in ' + weeks + ' weeks' }
+    const pts = avgSeries(m.unit).filter(x => x.d >= m.start && x.d <= end).map(x => ({ w: dayDiff(x.d, m.start) / 7, v: losing ? m.startW - x.v : x.v - m.startW }))
+    if (chart && pts.length > 1) chart.actual = pts
+  } else if (m?.kind === 'lift' && res.liftEnd != null && res.liftStart != null) {
+    const g = res.liftEnd - res.liftStart
+    reached = res.liftEnd >= m.target
+    hero = { value: (g < 0 ? '−' : '+') + num(Math.abs(round(g, 0))), unit: m.unit, tail: 'on ' + m.name.toLowerCase() + ' in ' + weeks + ' weeks' }
+  }
+  return {
+    kind: 'checkpoint', title: headline, day: end, unit: u, headline, start: p.start, end, weeks, chart,
+    hero: hero ?? { value: String(weeks), unit: 'weeks', tail: 'of training' }, reached, workouts: res.sessions || inPlan.length, records,
+  }
+}
+
 export function kindsFor(d: CardData): CardKind[] {
   return ['summary', ...(d.records.length ? ['records' as const] : []), ...(d.plan ? ['plan' as const] : []), 'photo', 'sticker']
 }
 
-export const KIND_NAME: Record<CardKind, string> = { summary: 'Summary', records: 'Records', plan: 'Plan', photo: 'Your photo', sticker: 'Sticker' }
+export const KIND_NAME: Record<CardKind, string> = { summary: 'Summary', records: 'Records', plan: 'Plan', photo: 'Your photo', sticker: 'Sticker', setpoint: 'Setpoint', checkpoint: 'Checkpoint' }
+
+export function momentAlt(m: MomentData) {
+  return m.kind === 'setpoint' ? 'New setpoint: ' + m.headline + ', ' + m.weeks + ' weeks to ' + fullDate(m.end)
+    : 'Checkpoint: ' + m.headline + (m.hero ? ', ' + m.hero.value + ' ' + m.hero.unit + ' ' + m.hero.tail : '') + (m.reached ? ', goal reached' : '')
+}
 
 export function cardAlt(kind: CardKind, d: CardData) {
   const s = stats(d).map(x => x.value + (x.unit ? ' ' + x.unit : '') + ' ' + x.label.toLowerCase()).join(', ')
@@ -200,7 +269,7 @@ function motifFor(c: X, W: number, H: number, kind: CardKind, f: CardFormat) {
 }
 
 /** The mark: the bull on its own, then the wordmark; the date on the right. */
-async function header(c: X, W: number, y: number, P: number, d: CardData, s = 96, shadow = false) {
+async function header(c: X, W: number, y: number, P: number, d: { day: string }, s = 96, shadow = false) {
   const img = await logo()
   if (shadow) { c.save(); c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 18 }
   c.drawImage(img, P - s * 0.06, y, s, s)
@@ -455,16 +524,25 @@ function chart(c: X, ch: CardChart, x: number, y: number, w: number, h: number, 
   font(c, 500, lp - 2); c.fillStyle = C.mute
   for (let wk = 4; wk <= ch.weeks; wk += 4) { c.textAlign = wk === ch.weeks ? 'right' : 'center'; c.fillText('W' + wk, X0(wk), y + h + lp + 14) }
   c.textAlign = 'left'
+  const dot = (px: number, py: number) => {
+    const r = story ? 16 : 13
+    c.beginPath(); c.arc(px, py, r, 0, Math.PI * 2); c.fillStyle = C.gold; c.fill(); c.lineWidth = 6; c.strokeStyle = C.bg; c.stroke()
+  }
+  // the path actually taken
+  if (ch.actual?.length) {
+    const a = ch.actual
+    c.strokeStyle = C.ink; c.lineWidth = story ? 5 : 4; c.lineJoin = 'round'; c.lineCap = 'round'
+    c.beginPath(); a.forEach((p, i) => { const px = X0(Math.min(p.w, ch.weeks)), py = Y0(ch.dir * p.v); if (i) c.lineTo(px, py); else c.moveTo(px, py) }); c.stroke()
+    const last = a[a.length - 1]; dot(X0(Math.min(last.w, ch.weeks)), Y0(ch.dir * last.v))
+  }
   // now
+  if (ch.nowW < 0) return
   const nx = X0(ch.nowW)
   c.strokeStyle = 'rgba(238,182,60,0.7)'; c.lineWidth = 3; c.setLineDash([4, 8])
   c.beginPath(); c.moveTo(nx, y - 8); c.lineTo(nx, y + h); c.stroke(); c.setLineDash([])
   font(c, 700, lp, TXT); c.fillStyle = C.gold; c.textAlign = nx > x + w - 60 ? 'right' : nx < x + 60 ? 'left' : 'center'
   c.fillText('NOW', nx, y - 20); c.textAlign = 'left'
-  if (ch.nowV != null) {
-    const ny = Y0(ch.dir * ch.nowV), r = story ? 16 : 13
-    c.beginPath(); c.arc(nx, ny, r, 0, Math.PI * 2); c.fillStyle = C.gold; c.fill(); c.lineWidth = 6; c.strokeStyle = C.bg; c.stroke()
-  }
+  if (ch.nowV != null) dot(nx, Y0(ch.dir * ch.nowV))
 }
 
 async function plan(c: X, d: CardData, f: CardFormat) {
@@ -516,6 +594,83 @@ async function plan(c: X, d: CardData, f: CardFormat) {
     return y + (story ? 30 : 20) + linesH
   })
   if (charted) writeLines(c, foot - (lines.length - 1) * lineH)
+}
+
+/** Lines under a moment card's content: kept at the foot when a chart fills the space, else right after the content. */
+function momentLines(lines: string[], story: boolean, W: number, P: number) {
+  const lineH = story ? 54 : 44
+  return {
+    height: lines.length * lineH,
+    draw(c: X, base: number) {
+      font(c, 500, story ? 36 : 30); c.textBaseline = 'alphabetic'
+      lines.forEach((l, i) => { c.fillStyle = i === 0 ? C.ink : C.soft; c.fillText(clip(c, l, W - 2 * P), P, base + i * lineH) })
+    },
+    last: (foot: number) => foot - (lines.length - 1) * lineH,
+  }
+}
+
+/** Fill the space left with the on-track chart, if there's room for it. Returns whether it was drawn. */
+function momentChart(c: X, ch: CardChart | undefined, y: number, bottom: number, W: number, P: number, story: boolean, finished = false) {
+  if (!ch) return false
+  const top = y + (story ? 66 : 50)
+  if (bottom - top < (story ? 280 : 170)) return false
+  label(c, ch.actual ? 'The path inside the range' : finished ? 'The on-track range' : 'What on track looks like', P, y + (story ? 8 : 4), story ? 26 : 22)
+  chart(c, ch, P, top + (story ? 30 : 24), W - 2 * P, bottom - top - (story ? 30 : 24), story)
+  return true
+}
+
+/** The start of a plan: the setpoint. */
+async function setpointCard(c: X, m: MomentData, f: CardFormat) {
+  const [W, H] = SIZE[f], story = f === 'story', P = 88
+  ground(c, W, H); motifFor(c, W, H, 'setpoint', f); await header(c, W, story ? 96 : 80, P, m)
+  const foot = H - (story ? 110 : 64)
+  const ln = momentLines([m.first, m.part].filter(Boolean) as string[], story, W, P)
+  let charted = false
+  await centred(c, W, H, story ? 330 : 258, foot, (c, y) => {
+    label(c, 'New setpoint', P, y, story ? 32 : 28, C.gold)
+    y += story ? 34 : 24
+    y += title(c, m.headline, P, y, W - 2 * P, story ? 168 : 128, 80) + (story ? 84 : 60)
+    const vs = story ? 112 : 88, lpx = story ? 26 : 22
+    const facts: Stat[] = [{ label: 'Weeks', value: String(m.weeks) }, { label: 'Finish', value: shortDate(m.end) }, ...(m.pace ? [{ label: 'Pace', value: m.pace }] : [])]
+    y += vs * 0.72
+    statRow(c, facts, P, y, W - 2 * P, vs, lpx)
+    y += lpx * 1.9 + (story ? 84 : 66)
+    if (momentChart(c, m.chart, y, foot - ln.height - (story ? 70 : 56), W, P, story)) { charted = true; return foot }
+    ln.draw(c, y + (story ? 30 : 20))
+    return y + (story ? 30 : 20) + ln.height
+  })
+  if (charted) ln.draw(c, ln.last(foot))
+}
+
+/** The finish of a plan: a checkpoint, with how far it moved you. */
+async function checkpointCard(c: X, m: MomentData, f: CardFormat) {
+  const [W, H] = SIZE[f], story = f === 'story', P = 88
+  ground(c, W, H); motifFor(c, W, H, 'checkpoint', f); await header(c, W, story ? 96 : 80, P, m)
+  const foot = H - (story ? 110 : 64)
+  const ln = momentLines([shortDate(m.start) + ', ' + m.start.slice(0, 4) + ' to ' + fullDate(m.end)], story, W, P)
+  let charted = false
+  await centred(c, W, H, story ? 330 : 258, foot, (c, y) => {
+    label(c, m.reached ? 'Checkpoint · goal reached' : 'Checkpoint', P, y, story ? 32 : 28, C.gold)
+    y += story ? 34 : 24
+    y += title(c, m.headline, P, y, W - 2 * P, story ? 140 : 112, 72) + (story ? 100 : 72)
+    const hero = m.hero!, big = story ? 290 : 200
+    font(c, 700, big, NUM); c.fillStyle = C.gold; c.textBaseline = 'alphabetic'
+    const vw = c.measureText(hero.value).width
+    c.fillText(hero.value, P - big * 0.02, y + big * 0.74)
+    font(c, 600, Math.round(big * 0.34), NUM); c.fillStyle = C.ink; c.fillText(hero.unit, P + vw + big * 0.06, y + big * 0.74)
+    y += big * 0.74 + (story ? 62 : 46)
+    font(c, 500, story ? 40 : 34); c.fillStyle = C.soft; c.fillText(clip(c, hero.tail, W - 2 * P), P, y)
+    y += story ? 76 : 56
+    const vs = story ? 104 : 84, lpx = story ? 26 : 22
+    const facts: Stat[] = [{ label: 'Weeks', value: String(m.weeks) }, ...(m.workouts ? [{ label: 'Workouts', value: String(m.workouts) }] : []), ...(m.records ? [{ label: m.records === 1 ? 'Record' : 'Records', value: String(m.records), gold: true }] : [])]
+    y += vs * 0.72
+    statRow(c, facts, P, y, W - 2 * P, vs, lpx)
+    y += lpx * 1.9 + (story ? 84 : 66)
+    if (momentChart(c, m.chart, y, foot - ln.height - (story ? 70 : 56), W, P, story, true)) { charted = true; return foot }
+    ln.draw(c, y + (story ? 30 : 20))
+    return y + (story ? 30 : 20) + ln.height
+  })
+  if (charted) ln.draw(c, ln.last(foot))
 }
 
 /** Their own photo behind the numbers. Dark at the top and bottom so the text always reads. */
@@ -572,10 +727,13 @@ export function canvasFor(kind: CardKind, f: CardFormat) {
 }
 
 /** Draws one card and returns it as an image file's contents. A photo card is a JPEG; the rest are PNG (the sticker keeps its clear background). */
-export async function drawCard(kind: CardKind, f: CardFormat, d: CardData, img?: CanvasImageSource & { width: number; height: number }): Promise<Blob> {
+export async function drawCard(kind: CardKind, f: CardFormat, data: CardData | MomentData, img?: CanvasImageSource & { width: number; height: number }): Promise<Blob> {
   await fontsReady()
   const cv = canvasFor(kind, f), c = cv.getContext('2d')!
-  if (kind === 'summary') await summary(c, d, f)
+  const d = data as CardData
+  if (kind === 'setpoint') await setpointCard(c, data as MomentData, f)
+  else if (kind === 'checkpoint') await checkpointCard(c, data as MomentData, f)
+  else if (kind === 'summary') await summary(c, d, f)
   else if (kind === 'records') await records(c, d, f)
   else if (kind === 'plan') await plan(c, d, f)
   else if (kind === 'photo') await photo(c, d, f, img!)
@@ -587,7 +745,7 @@ export async function drawCard(kind: CardKind, f: CardFormat, d: CardData, img?:
   return blob
 }
 
-export function fileName(d: CardData, kind: CardKind, f: CardFormat) {
+export function fileName(d: { title: string; day: string }, kind: CardKind, f: CardFormat) {
   const slug = d.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workout'
   return 'setpoint-' + slug + '-' + d.day + '-' + kind + (kind === 'sticker' ? '' : '-' + f) + (kind === 'photo' ? '.jpg' : '.png')
 }

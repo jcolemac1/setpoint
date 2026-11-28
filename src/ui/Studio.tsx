@@ -1,12 +1,13 @@
 import { h, Fragment } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { Goal, Intake, Plan, Unit } from '../types'
-import { S, history, saveProfile, savePresets, today, toast } from '../store'
+import { S, history, saveProfile, savePresets, today } from '../store'
 import { generatePlan, readGoal } from '../coach'
 import { PACE_NAME, macrosFor, realityCheck, type GoalRead, type Pace, type PaceOption, type Reality } from '../goals'
 import { adoptPlan } from '../lifecycle'
 import { bestByDay, e1rm, TRACKED } from '../progression'
 import { addDays, dayDiff, fullDate, int, num, round, shortDate, uid } from '../util'
+import { setpointData } from '../cards'
 import { Field, Logo, Seg, Spinner, useAsync } from './kit'
 import { BandChart } from './Band'
 import { newProfile, PlanPreview } from './Onboarding'
@@ -93,7 +94,8 @@ export function Studio({ onDone, onCancel }: { onDone: () => void; onCancel?: ()
     await saveProfile(p)
     await adoptPlan(plan)
     if (!S.presets) await savePresets({ kind: 'presets', meals: [], foods: [] })
-    toast(prev ? 'New plan started' : 'You’re set. Week 1 starts today.', 'good')
+    // The share sheet says it: no toast on top of it.
+    S.moment = setpointData(S.plan ?? plan)
     onDone()
   })
 
@@ -177,7 +179,7 @@ export function Studio({ onDone, onCancel }: { onDone: () => void; onCancel?: ()
       {step === 2 && <button class="btn primary grow" disabled={a.busy} onClick={understand}><ISpark size={18} />See what it takes</button>}
       {step === 3 && reality && <button class="btn primary grow" disabled={!valid[3]} onClick={() => setStep(4)}>Use the {PACE_NAME[pace].toLowerCase()} pace</button>}
       {step === 4 && <button class="btn primary grow" onClick={build}><ISpark size={18} />Build my plan</button>}
-      {step === 5 && built && !a.busy && <><button class="btn" onClick={build}>Try again</button><button class="btn primary grow" onClick={accept}>{prev && S.plan ? 'Start this plan' : 'Start my plan'}</button></>}
+      {step === 5 && built && !a.busy && <><button class="btn" onClick={build}>Try again</button><button class="btn primary grow" onClick={accept}>{prev && S.plan ? 'Lock in this setpoint' : 'Lock in my setpoint'}</button></>}
     </div>
     {a.error && <p class="over small" style="margin-top:10px">{a.error}</p>}
   </div>
@@ -212,7 +214,7 @@ function Reality({ read, setRead, reality, pace, setPace, unit, weight }: { read
       <p class="small muted" style="margin:4px 0 8px">{opt.monthOne}</p>
       <BandChart model={opt.model} end={opt.end} milestones={opt.milestones} />
       <ul class="miles">{opt.milestones.map(m => <li><span>{shortDate(m.day)} · week {m.week}</span><span>{m.label}</span></li>)}</ul>
-      {opt.part && <p class="tiny" style="margin-top:10px">This plan reaches {round(Math.abs(opt.reach), 0)} of your {round(Math.abs(read.weightChange ?? opt.reach), 0)} {unit}. Then a few weeks holding your new weight, then plan 2. About {opt.part.totalWeeks} weeks in all.</p>}
+      {opt.part && <p class="tiny" style="margin-top:10px">This setpoint takes you {round(Math.abs(opt.reach), 0)} of your {round(Math.abs(read.weightChange ?? opt.reach), 0)} {unit}. At that checkpoint you hold for a few weeks, then set the next setpoint. About {opt.part.totalWeeks} weeks in all.</p>}
     </div>}
     <p class="why">Most people quit when month one shows 4 pounds instead of 20. Real change runs about half to one percent of your body weight a week, so Setpoint shows you the range that counts as on track every week. A “slow” month usually isn’t.</p>
     {reality.notes.map(n => <p class="tiny" style="margin-bottom:4px">{n}</p>)}
