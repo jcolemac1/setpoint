@@ -47,7 +47,7 @@ h1,h2,h3,p{margin:0}
 .grow{flex:1}
 .stack>*+*{margin-top:10px}
 .nowrap{white-space:nowrap}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:14px;font-weight:650;font-size:16px;background:var(--raise);border:1px solid var(--line);color:var(--ink)}
+.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:14px;font-weight:650;font-size:16px;background:var(--raise);border:1px solid var(--line);color:var(--ink)}
 .btn:hover{border-color:#4b4940}
 .btn.primary{background:var(--gold);border-color:var(--gold);color:var(--goldink)}
 .btn.primary:hover{background:var(--gold2)}
@@ -198,7 +198,7 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.4}
 .onb h1{font:700 40px/1.05 var(--num);margin:18px 0 8px}
 .brand{display:flex;align-items:center;gap:10px;font:700 24px var(--num)}
 .brand svg,.logo{flex:none}
-.logo{display:block;border-radius:22%}
+.logo{display:block}
 .steps{display:flex;gap:6px;margin:18px 0 4px}
 .steps i{flex:1;height:4px;border-radius:4px;background:var(--raise)}
 .steps i.on{background:var(--gold)}
@@ -353,10 +353,10 @@ ul.tight li{margin-bottom:3px}
 .cards figure{flex:none;margin:0;scroll-snap-align:center;width:var(--fw)}
 .cards figure.sticker{width:84%}
 .cards img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:0 8px 26px #000b;background:#0b0b0a}
-.cards figure.sticker img{border:0;box-shadow:none;background:repeating-conic-gradient(#2a2925 0 25%,#1d1c1a 0 50%) 0 0/22px 22px;border-radius:12px}
+.cards figure.sticker img{border:0;box-shadow:none;background:none;border-radius:0;filter:drop-shadow(0 10px 22px rgba(0,0,0,.6))}
 .cards .ph{display:grid;place-items:center;align-content:center;gap:10px;aspect-ratio:9/16;border-radius:14px;border:1px dashed var(--line);background:var(--field);color:var(--soft);font-size:15px;font-weight:600;text-align:center;padding:16px;position:relative;overflow:hidden}
 .cards figure.post .ph{aspect-ratio:4/5}
-.cards figure.sticker .ph{aspect-ratio:54/29}
+.cards figure.sticker .ph{aspect-ratio:27/14}
 .cards .ph.add{border-color:#6e5622;color:var(--gold2);cursor:pointer}
 @media (prefers-reduced-motion:reduce){.cards{scroll-behavior:auto}}
 .banner>span{flex:1}

@@ -10,7 +10,8 @@ import { currentFor, modelOf } from './lifecycle'
 import { expected, trackOf } from './goals'
 import { volumeOf } from './muscles'
 import { latestWeight } from './stats'
-import { LOGO_PNG } from './ui/logo'
+import { BULL_IMG } from './ui/logo'
+import { BULL_DETAILS, BULL_SILHOUETTE, HORN_TIP } from './bull'
 import { addDays, dayDiff, fullDate, round, shortDate } from './util'
 
 export type CardKind = 'summary' | 'records' | 'plan' | 'photo' | 'sticker'
@@ -101,7 +102,7 @@ export function cardAlt(kind: CardKind, d: CardData) {
 
 /* ---------------- drawing ---------------- */
 
-const C = { bg: '#0b0b0a', panel: '#161512', line: '#2c2a24', ink: '#f3f0e8', soft: '#bcb8ad', mute: '#8f8b80', gold: '#eeb63c', gold2: '#fac950', goldink: '#1b1508' }
+const C = { bg: '#0b0b0a', panel: 'rgba(24,23,19,0.86)', line: '#2c2a24', ink: '#f3f0e8', soft: '#bcb8ad', mute: '#8f8b80', gold: '#eeb63c', gold2: '#fac950', goldink: '#1b1508' }
 const NUM = '"Barlow Condensed", "Arial Narrow", sans-serif'
 const TXT = 'Geist, "Helvetica Neue", Arial, sans-serif'
 type X = CanvasRenderingContext2D
@@ -114,7 +115,9 @@ export async function fontsReady() {
 }
 
 let logoImg: Promise<HTMLImageElement> | null = null
-const logo = () => logoImg ??= new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = LOGO_PNG })
+const logo = () => logoImg ??= new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = BULL_IMG })
+let bullPath: Path2D | null = null
+const bullShape = () => bullPath ??= new Path2D(BULL_SILHOUETTE + BULL_DETAILS)
 
 const font = (c: X, weight: number, px: number, fam = TXT) => { c.font = weight + ' ' + px + 'px ' + fam }
 function fit(c: X, text: string, maxW: number, px: number, min: number, weight: number, fam = TXT) {
@@ -156,20 +159,56 @@ function trophy(c: X, x: number, y: number, size: number, color = C.gold) {
   c.stroke(new Path2D(TROPHY)); c.restore()
 }
 
-/** Near-black ground with the horn-tip glimmer in the top corner. */
+/** Near-black ground with a faint warm light from the top corner. */
 function ground(c: X, W: number, H: number) {
   c.fillStyle = C.bg; c.fillRect(0, 0, W, H)
-  const g = c.createRadialGradient(W * 0.9, H * 0.04, 0, W * 0.9, H * 0.04, W * 0.95)
-  g.addColorStop(0, 'rgba(238,182,60,0.20)'); g.addColorStop(0.45, 'rgba(238,182,60,0.06)'); g.addColorStop(1, 'rgba(238,182,60,0)')
+  const g = c.createRadialGradient(W, 0, 0, W, 0, W * 1.1)
+  g.addColorStop(0, 'rgba(238,182,60,0.10)'); g.addColorStop(0.5, 'rgba(238,182,60,0.03)'); g.addColorStop(1, 'rgba(238,182,60,0)')
   c.fillStyle = g; c.fillRect(0, 0, W, H)
 }
 
-async function header(c: X, W: number, y: number, P: number, d: CardData, s = 92) {
+/** A soft glint: the point of Setpoint, at the tip of the horn. */
+function glint(c: X, x: number, y: number, r: number, strength = 1) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r)
+  g.addColorStop(0, 'rgba(255,230,150,' + 0.55 * strength + ')'); g.addColorStop(0.18, 'rgba(250,201,80,' + 0.2 * strength + ')'); g.addColorStop(1, 'rgba(250,201,80,0)')
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill()
+  c.save(); c.translate(x, y); c.fillStyle = 'rgba(255,238,180,' + 0.85 * strength + ')'
+  const l = r * 0.5, w = Math.max(1.5, r * 0.04)
+  for (const a of [0, Math.PI / 2]) {
+    c.save(); c.rotate(a); c.beginPath(); c.moveTo(0, -l); c.quadraticCurveTo(w, 0, 0, l); c.quadraticCurveTo(-w, 0, 0, -l); c.fill(); c.restore()
+  }
+  c.restore()
+}
+
+/** The bull in the background: large, barely there, with the eye and markings left open and a glint on the horn. */
+function motif(c: X, x: number, y: number, size: number, strength = 1) {
+  c.save(); c.translate(x, y); c.scale(size / 1000, size / 1000)
+  const g = c.createLinearGradient(1000, 0, 200, 1000)
+  g.addColorStop(0, 'rgba(238,182,60,' + 0.075 * strength + ')'); g.addColorStop(1, 'rgba(238,182,60,' + 0.02 * strength + ')')
+  c.fillStyle = g; c.fill(bullShape(), 'evenodd')
+  c.lineWidth = 2.2 * 1000 / size; c.lineJoin = 'round'; c.strokeStyle = 'rgba(250,201,80,' + 0.16 * strength + ')'; c.stroke(bullShape())
+  c.restore()
+  glint(c, x + HORN_TIP[0] * size / 1000, y + HORN_TIP[1] * size / 1000, size * 0.11, strength)
+}
+
+/** Where the background bull sits on each card: to the right, its horn rising toward the top corner. */
+function motifFor(c: X, W: number, H: number, kind: CardKind, f: CardFormat) {
+  const v = (globalThis as unknown as { __motif?: (W: number, H: number, k: string, f: string) => [number, number, number] | null }).__motif?.(W, H, kind, f)
+  if (v === null) return
+  const [tipX, tipY, size] = v ?? (f === 'story' ? [W - 64, 262, 860] : [W - 56, 214, 700])
+  motif(c, tipX - HORN_TIP[0] * size / 1000, tipY - HORN_TIP[1] * size / 1000, size)
+}
+
+/** The mark: the bull on its own, then the wordmark; the date on the right. */
+async function header(c: X, W: number, y: number, P: number, d: CardData, s = 96, shadow = false) {
   const img = await logo()
-  c.save(); rr(c, P, y, s, s, s * 0.22); c.clip(); c.drawImage(img, P, y, s, s); c.restore()
+  if (shadow) { c.save(); c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 18 }
+  c.drawImage(img, P - s * 0.06, y, s, s)
   c.textBaseline = 'middle'
-  font(c, 600, Math.round(s * 0.5), NUM); c.fillStyle = C.gold; spaced(c, 'SETPOINT', P + s + 24, y + s / 2 + 2, 6)
-  font(c, 500, Math.round(s * 0.35)); c.fillStyle = C.soft; c.textAlign = 'right'; c.fillText(fullDate(d.day), W - P, y + s / 2); c.textAlign = 'left'
+  font(c, 600, Math.round(s * 0.46), NUM); c.fillStyle = C.gold; spaced(c, 'SETPOINT', P + s * 0.98, y + s * 0.56, 6)
+  font(c, 600, Math.round(s * 0.27)); c.fillStyle = shadow ? C.ink : C.soft
+  spaced(c, fullDate(d.day).toUpperCase(), W - P, y + s * 0.56, 3, 'right')
+  if (shadow) c.restore()
 }
 
 interface Stat { label: string; value: string; unit?: string; gold?: boolean }
@@ -274,7 +313,7 @@ function box(c: X, x: number, y: number, w: number, h: number, r: number) {
 
 async function summary(c: X, d: CardData, f: CardFormat) {
   const [W, H] = SIZE[f], story = f === 'story', P = 88
-  ground(c, W, H); await header(c, W, story ? 96 : 80, P, d)
+  ground(c, W, H); motifFor(c, W, H, 'summary', f); await header(c, W, story ? 96 : 80, P, d)
   const footer = d.muscles.length ? (story ? 180 : 130) : 70
   await centred(c, W, H, story ? 330 : 262, H - footer - (story ? 20 : 10), (c, y) => {
     font(c, 600, story ? 32 : 28); c.fillStyle = C.gold; c.textBaseline = 'alphabetic'
@@ -313,13 +352,14 @@ async function summary(c: X, d: CardData, f: CardFormat) {
     const shown = d.lifts.length > room ? d.lifts.slice(0, room - 1) : d.lifts
     for (const l of shown) {
       c.strokeStyle = C.line; c.lineWidth = 2; c.beginPath(); c.moveTo(P, y); c.lineTo(W - P, y); c.stroke()
-      const mid = y + rowH / 2
+      // Name and best set share one baseline, so the row reads as a single line.
+      const mid = y + rowH / 2, base = mid + (story ? 15 : 13)
       font(c, 600, story ? 54 : 48, NUM); const tw = c.measureText(l.top).width
-      c.textBaseline = 'middle'; c.textAlign = 'right'; c.fillStyle = l.record ? C.gold2 : C.ink; c.fillText(l.top, W - P, mid + 2); c.textAlign = 'left'
+      c.textBaseline = 'alphabetic'; c.textAlign = 'right'; c.fillStyle = l.record ? C.gold2 : C.ink; c.fillText(l.top, W - P, base); c.textAlign = 'left'
       const tx = W - P - tw - (l.record ? (story ? 58 : 50) : 0)
-      if (l.record) trophy(c, tx + 4, mid - (story ? 22 : 19), story ? 44 : 38, C.gold2)
+      if (l.record) trophy(c, tx + 4, base - (story ? 40 : 35), story ? 42 : 36, C.gold2)
       font(c, 500, story ? 40 : 36); c.fillStyle = C.ink
-      c.fillText(clip(c, l.name, tx - P - 28), P, mid)
+      c.fillText(clip(c, l.name, tx - P - 28), P, base)
       y += rowH
     }
     if (shown.length < d.lifts.length) {
@@ -349,7 +389,7 @@ function recordGain(r: LiftRecord) {
 
 async function records(c: X, d: CardData, f: CardFormat) {
   const [W, H] = SIZE[f], story = f === 'story', P = 88
-  ground(c, W, H); await header(c, W, story ? 96 : 80, P, d)
+  ground(c, W, H); motifFor(c, W, H, 'records', f); await header(c, W, story ? 96 : 80, P, d)
   const n = d.records.length
   const ts = story ? 136 : 96, big = n > 2 ? (story ? 260 : 180) : (story ? 380 : 260)
   const rowH = story ? 176 : 150, gap = story ? 20 : 16
@@ -409,10 +449,9 @@ function chart(c: X, ch: CardChart, x: number, y: number, w: number, h: number, 
   c.setLineDash([])
   // labels
   const lp = story ? 30 : 26
-  font(c, 600, lp); c.textBaseline = 'alphabetic'
-  c.textAlign = 'right'; c.fillStyle = C.soft
-  c.fillText('Goal ' + (ch.dir < 0 ? '−' : '+') + num(round(ch.full, 1)) + ' ' + ch.unit, x + w, ch.dir < 0 ? Y0(-ch.full) + lp + 10 : Y0(ch.full) - 14)
-  c.textAlign = 'left'
+  // The goal label sits at the start of the goal line, where the band hasn't reached yet.
+  font(c, 600, lp); c.textBaseline = 'alphabetic'; c.fillStyle = C.soft
+  c.fillText('Goal ' + (ch.dir < 0 ? '−' : '+') + num(round(ch.full, 1)) + ' ' + ch.unit, x, ch.dir < 0 ? Y0(-ch.full) - 14 : Y0(ch.full) + lp + 10)
   font(c, 500, lp - 2); c.fillStyle = C.mute
   for (let wk = 4; wk <= ch.weeks; wk += 4) { c.textAlign = wk === ch.weeks ? 'right' : 'center'; c.fillText('W' + wk, X0(wk), y + h + lp + 14) }
   c.textAlign = 'left'
@@ -430,7 +469,7 @@ function chart(c: X, ch: CardChart, x: number, y: number, w: number, h: number, 
 
 async function plan(c: X, d: CardData, f: CardFormat) {
   const p = d.plan!, [W, H] = SIZE[f], story = f === 'story', P = 88
-  ground(c, W, H); await header(c, W, story ? 96 : 80, P, d)
+  ground(c, W, H); motifFor(c, W, H, 'plan', f); await header(c, W, story ? 96 : 80, P, d)
   const foot = H - (story ? 110 : 64)
   const lines = [p.next, 'Workout ' + p.workout + (p.maintain ? '' : ' of this plan') + ' · ' + d.title].filter(Boolean) as string[]
   const lineH = story ? 54 : 44, linesH = lines.length * lineH
@@ -489,7 +528,7 @@ async function photo(c: X, d: CardData, f: CardFormat, img: CanvasImageSource & 
   c.fillStyle = top; c.fillRect(0, 0, W, H * 0.22)
   const b0 = H * (story ? 0.48 : 0.36), bot = c.createLinearGradient(0, b0, 0, H); bot.addColorStop(0, 'rgba(0,0,0,0)'); bot.addColorStop(0.45, 'rgba(0,0,0,0.62)'); bot.addColorStop(1, 'rgba(0,0,0,0.9)')
   c.fillStyle = bot; c.fillRect(0, b0, W, H - b0)
-  await header(c, W, story ? 96 : 70, P, d, story ? 88 : 76)
+  await header(c, W, story ? 96 : 70, P, d, story ? 92 : 80, true)
   const statsY = H - (story ? 190 : 126)
   statRow(c, stats(d), P, statsY, W - 2 * P, story ? 100 : 84, story ? 26 : 22)
   const t = wrapTitle(c, d.title.toUpperCase(), W - 2 * P, story ? 140 : 116, 72)
@@ -505,16 +544,25 @@ async function photo(c: X, d: CardData, f: CardFormat, img: CanvasImageSource & 
   } else spaced(c, clipSpaced(c, kicker(d).toUpperCase(), W - 2 * P, 3), P, kickY, 3)
 }
 
-const STICKER: [number, number] = [1080, 580]
+const STICKER: [number, number] = [1080, 560]
+/** The sticker is its outline: everything outside the gold border is clear, so it pastes onto a photo as that shape. */
 async function sticker(c: X, d: CardData) {
-  const [W, H] = STICKER, P = 64
-  rr(c, 6, 6, W - 12, H - 12, 64); c.fillStyle = 'rgba(11,11,10,0.86)'; c.fill()
-  c.strokeStyle = 'rgba(238,182,60,0.75)'; c.lineWidth = 4; c.stroke()
-  await header(c, W, 56, P, d, 76)
-  const t = d.title.toUpperCase(), size = fit(c, t, W - 2 * P, 120, 64, 700, NUM)
+  const [W, H] = STICKER, P = 64, line = 5, R = 72
+  rr(c, line / 2, line / 2, W - line, H - line, R)
+  c.save(); c.clip()
+  c.fillStyle = 'rgba(11,11,10,0.96)'; c.fillRect(0, 0, W, H)
+  const g = c.createRadialGradient(W, 0, 0, W, 0, W * 0.8)
+  g.addColorStop(0, 'rgba(238,182,60,0.12)'); g.addColorStop(1, 'rgba(238,182,60,0)')
+  c.fillStyle = g; c.fillRect(0, 0, W, H)
+  motif(c, W - 64 - HORN_TIP[0] * 0.56, 34 - HORN_TIP[1] * 0.56, 560, 0.9)
+  c.restore()
+  rr(c, line / 2, line / 2, W - line, H - line, R); c.strokeStyle = C.gold; c.lineWidth = line; c.stroke()
+  await header(c, W, 44, P, d, 96)
+  const t = d.title.toUpperCase()
+  fit(c, t, W - 2 * P, 118, 64, 700, NUM)
   c.fillStyle = C.ink; c.textBaseline = 'alphabetic'
-  c.fillText(clip(c, t, W - 2 * P), P, 176 + 120 * 0.78)
-  statRow(c, stats(d), P, H - 112, W - 2 * P, 100, 24)
+  c.fillText(clip(c, t, W - 2 * P), P, 272)
+  statRow(c, stats(d), P, H - 112, W - 2 * P, 96, 24)
 }
 
 export function canvasFor(kind: CardKind, f: CardFormat) {

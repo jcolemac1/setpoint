@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Workout } from '../types'
 import { KIND_NAME, cardAlt, cardData, drawCard, fileName, kindsFor, type CardFormat, type CardKind } from '../cards'
 import { toast } from '../store'
-import { ICamera, IDownload, IShare } from '../icons'
+import { ICamera, ICopy, IDownload, IShare } from '../icons'
 import { Seg, Spinner } from './kit'
 
 const canShareFiles = () => {
@@ -20,6 +20,7 @@ export function ShareCards({ w, day }: { w: Workout; day: string }) {
   const [img, setImg] = useState<HTMLImageElement | null>(null)
   const [photoN, setPhotoN] = useState(0)
   const [cur, setCur] = useState(0)
+  const [copied, setCopied] = useState(false)
   const [, bump] = useState(0)
   const cache = useRef(new Map<string, { blob: Blob; url: string }>())
   const row = useRef<HTMLDivElement>(null)
@@ -72,6 +73,14 @@ export function ShareCards({ w, day }: { w: Workout; day: string }) {
 
   const k = kinds[cur] ?? 'summary'
   const entry = cache.current.get(keyOf(k))
+  const canCopy = typeof ClipboardItem !== 'undefined' && !!navigator.clipboard?.write
+  // A sticker has to arrive in Instagram by paste: shared straight to a story, its clear corners turn black.
+  function copySticker() {
+    if (!entry) return
+    try {
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': entry.blob })]).then(() => setCopied(true), () => toast('Couldn’t copy it here. Use Share, then Copy.', 'bad'))
+    } catch { toast('Couldn’t copy it here. Use Share, then Copy.', 'bad') }
+  }
   function share() {
     if (!entry) return
     const file = new File([entry.blob], fileName(d, k, f), { type: entry.blob.type })
@@ -98,16 +107,28 @@ export function ShareCards({ w, day }: { w: Workout; day: string }) {
       })}
     </div>
     {k !== 'sticker' && <Seg label="Size" value={f} onChange={v => setF(v)} options={[['story', 'Story'], ['post', 'Post']]} />}
-    <div class="row" style="margin-top:12px">
-      {k === 'photo' && !img
-        ? <label class="btn primary grow" style="position:relative;overflow:hidden"><ICamera />Choose a photo{photoInput}</label>
-        : <button class="btn primary grow" disabled={!entry} onClick={share}>{files ? <IShare /> : <IDownload />}{files ? 'Share' : 'Download image'}</button>}
-      {k === 'photo' && img && <label class="btn" style="position:relative;overflow:hidden">Change photo{photoInput}</label>}
-    </div>
-    <p class="tiny" style="margin-top:8px">
-      {k === 'sticker' ? 'Clear background. In the share sheet pick Copy, then paste it onto a photo in your Instagram story.'
-        : k === 'photo' ? 'Your photo stays on your phone until you share it.'
-          : files ? 'Instagram, Facebook, X and Messages are in the share sheet, and Save Image puts it in Photos.' : 'Saves the picture so you can post it anywhere.'}
-    </p>
+    {k === 'sticker' && canCopy ? <>
+      <div class="row" style="margin-top:12px">
+        {copied
+          ? <a class="btn primary grow" href="instagram://story-camera">Open Instagram</a>
+          : <button class="btn primary grow" disabled={!entry} onClick={copySticker}><ICopy />Copy sticker</button>}
+        <button class="btn" disabled={!entry} onClick={copied ? copySticker : share} aria-label={copied ? 'Copy sticker again' : 'Share sticker'}>{copied ? <ICopy /> : <IShare />}{copied ? 'Copy again' : 'Share'}</button>
+      </div>
+      <p class="tiny" style="margin-top:8px">{copied
+        ? 'Copied. In Instagram, start a story with your photo, then tap the sticker that pops up, or tap and hold and choose Paste.'
+        : 'Pastes onto your own photo with clear edges. Sent straight to a story, the clear part turns black.'}</p>
+    </> : <>
+      <div class="row" style="margin-top:12px">
+        {k === 'photo' && !img
+          ? <label class="btn primary grow" style="position:relative;overflow:hidden"><ICamera />Choose a photo{photoInput}</label>
+          : <button class="btn primary grow" disabled={!entry} onClick={share}>{files ? <IShare /> : <IDownload />}{files ? 'Share' : 'Download image'}</button>}
+        {k === 'photo' && img && <label class="btn" style="position:relative;overflow:hidden">Change photo{photoInput}</label>}
+      </div>
+      <p class="tiny" style="margin-top:8px">
+        {k === 'sticker' ? 'Clear edges: in the share sheet pick Copy, then paste it onto a photo in your Instagram story.'
+          : k === 'photo' ? 'Your photo stays on your phone until you share it.'
+            : files ? 'Instagram, Facebook, X and Messages are in the share sheet, and Save Image puts it in Photos.' : 'Saves the picture so you can post it anywhere.'}
+      </p>
+    </>}
   </div>
 }

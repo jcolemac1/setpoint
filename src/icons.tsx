@@ -31,6 +31,7 @@ export const ITrophy = S(<><path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0zM12 13.5V17M8 2
 export const IShare = S(<path d="M12 3.5v11M8 7.5l4-4 4 4M7 11H5.5v9.5h13V11H17" />)
 export const IUpload = S(<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4.5 15v4.5h15V15" />)
 export const IDownload = S(<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 15v4.5h15V15" />)
+export const ICopy = S(<><rect x="8.5" y="8.5" width="11" height="11" rx="2.5" /><path d="M15.5 5.5v-.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h.5" /></>)
 export const IUndo = S(<path d="M9 7L4.5 11.5 9 16M5 11.5h9a5.5 5.5 0 0 1 0 11h-2" />)
 export const INote = S(<path d="M5.5 3.5h9l4 4v13h-13zM14.5 3.5v4h4M8.5 12h7M8.5 16h5" />)
 export const ISwap = S(<path d="M7 4.5L3.5 8 7 11.5M3.5 8h13M17 12.5l3.5 3.5-3.5 3.5M20.5 16h-13" />)

@@ -1,4 +1,4 @@
-import { LOGO_PNG } from './logo'
+import { BULL_IMG } from './logo'
 import { h, ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { IX } from '../icons'
@@ -71,5 +71,5 @@ export function useAsync() {
 export function Spinner({ label = 'Working' }: { label?: string }) { return <span class="spin" role="status" aria-label={label} /> }
 
 export const Logo = ({ size = 34 }: { size?: number }) =>
-  <img class="logo" src={LOGO_PNG} width={size} height={size} alt="" aria-hidden="true" />
+  <img class="logo" src={BULL_IMG} width={size} height={size} alt="" aria-hidden="true" />
 void h
