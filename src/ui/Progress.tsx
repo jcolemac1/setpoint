@@ -13,6 +13,7 @@ import { IChart, IScale, ISpark } from '../icons'
 import { ConsistencyCard, GoalsCard, PlateauCard, ReportCard, TestCard, VolumeCard } from './Insights'
 import { PhotosCard } from './Body'
 import { FormCard } from './FormCheck'
+import { SnapshotCard } from './Snapshot'
 import { liftPace, nutriList } from '../insights'
 
 type Metric = 'weight' | 'avg' | 'waist' | 'bench' | 'squat' | 'ohp' | 'benchS' | 'squatS' | 'mile' | 'pace' | 'ldl' | 'hdl' | 'tg' | 'cal' | 'protein' | 'cardio' | 'tdee' | 'ready' | 'shoulders' | 'chest' | 'arm' | 'thigh' | 'hips' | 'sw'
@@ -29,9 +30,10 @@ export function Progress() {
   const u = unit()
   return <div>
     <div style="margin-bottom:12px"><Seg label="Progress section" value={sec} onChange={setSec} options={[['overview', 'Overview'], ['training', 'Training'], ['body', 'Body'], ['reports', 'Reports']]} /></div>
-    {sec === 'overview' && <><GoalsCard /><ConsistencyCard /><Trends metrics={METRICS} initial="avg" /><WeeklyReview /></>}
+    {sec === 'overview' && <><GoalsCard /><ConsistencyCard /><SnapshotCard /><Trends metrics={METRICS} initial="avg" /><WeeklyReview /></>}
     {sec === 'training' && <><PlateauCard /><VolumeCard /><TestCard /><FormCard /></>}
     {sec === 'body' && <>
+      <SnapshotCard />
       <Trends metrics={BODY} initial="avg" title="Body" />
       <PhotosCard />
       <section class="card">
@@ -76,19 +78,28 @@ function Trends({ metrics, initial, title = 'Trends' }: { metrics: [Metric, stri
     <div class="head"><IChart /><h2>{title}</h2></div>
     <div class="chips" role="tablist" aria-label="Metric">{metrics.map(([m, l]) => <button role="tab" aria-selected={metric === m} class={'chip' + (metric === m ? ' on' : '')} onClick={() => setMetric(m)}>{l}</button>)}</div>
     <div style="margin:12px 0 6px"><Seg label="Range" value={range} onChange={setRange} options={[['4w', '4 weeks'], ['12w', '12 weeks'], ...(plan ? [['block', 'Block'] as ['block', string]] : []), ['all', 'All']]} /></div>
-    <LineChart pts={data.pts} from={from} to={to} goal={goal} guide={guide} zero={data.zero} unit={data.unit} label={metrics.find(m => m[0] === metric)![1]} fmtV={data.fmt} />
+    <LineChart pts={data.pts} from={from} to={to} goal={goal} guide={guide} zero={data.zero} unit={data.unit} label={metrics.find(m => m[0] === metric)![1]} fmtV={data.fmt}
+      dots={data.dots} tag={data.tag} detail={data.detail} goalFit={!((metric === 'avg' || metric === 'weight') && (range === '4w' || range === '12w'))} />
     {data.note && <p class="tiny" style="margin-top:6px">{data.note}</p>}
     {lp && guide && <p class="tiny">Dotted line: your current trend projected to {shortDate(lg!.by!)}.</p>}
   </section>
 }
 
-function series(m: Metric, u: 'lb' | 'kg'): { pts: Pt[]; unit: string; fmt?: (v: number) => string; note?: string; zero?: boolean } {
+function series(m: Metric, u: 'lb' | 'kg'): { pts: Pt[]; unit: string; fmt?: (v: number) => string; note?: string; zero?: boolean; dots?: Pt[]; tag?: string; detail?: (p: Pt) => string | undefined } {
   const days = sortedDays()
   const ck = (k: 'ldl' | 'hdl' | 'tg') => days.filter(d => d.checkin?.[k] != null).map(d => ({ d: d.day, v: d.checkin![k]! }))
   const lift = (id: string, mode: 'e1rm' | 'single') => bestByDay(history(), TRACKED.find(t => t.id === id)!.keys, u, mode)
   switch (m) {
     case 'weight': return { pts: weightSeries(u), unit: u }
-    case 'avg': return { pts: avgSeries(u).map(p => ({ d: p.d, v: p.v })), unit: u, note: 'Average of the weigh-ins in the 7 days ending each point.' }
+    case 'avg': {
+      // The average moves slowly by design, so the raw weigh-ins show as faint dots and the headline names the day's own number.
+      const raw = weightSeries(u), byDay = new Map(raw.map(p => [p.d, p.v]))
+      return {
+        pts: avgSeries(u).map(p => ({ d: p.d, v: p.v })), unit: u, dots: raw, tag: '7-day avg',
+        detail: p => byDay.has(p.d) ? 'weighed ' + fmt(byDay.get(p.d)!) + ' ' + u : undefined,
+        note: 'Line: average of the weigh-ins in the 7 days ending each point. Faint dots: each weigh-in.',
+      }
+    }
     case 'waist': case 'shoulders': case 'chest': case 'arm': case 'thigh': case 'hips': return { pts: days.filter(d => d.checkin?.[m] != null).map(d => ({ d: d.day, v: d.checkin![m]! })), unit: S.profile?.lenUnit || 'in' }
     case 'sw': return { pts: days.filter(d => d.checkin?.shoulders && d.checkin?.waist).map(d => ({ d: d.day, v: round(d.checkin!.shoulders! / d.checkin!.waist!, 3) })), unit: '', fmt: v => v.toFixed(2), note: 'Shoulder circumference divided by waist. Higher means a stronger V-taper.' }
     case 'tdee': return { pts: nutriList().map(n => ({ d: n.day, v: n.tdee })), unit: 'kcal', note: 'Estimated daily burn from each weekly check-in.' }

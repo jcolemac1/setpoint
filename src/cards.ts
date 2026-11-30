@@ -12,9 +12,10 @@ import { volumeOf } from './muscles'
 import { avgSeries, latestWeight } from './stats'
 import { BULL_IMG } from './ui/logo'
 import { BULL_DETAILS, BULL_SILHOUETTE, HORN_TIP } from './bull'
-import { addDays, dayDiff, fullDate, round, shortDate } from './util'
+import { addDays, dayDiff, fullDate, round, shortDate, smoothPath } from './util'
+import { rangeText, signed, spanText, type Snapshot } from './snapshot'
 
-export type CardKind = 'summary' | 'records' | 'plan' | 'photo' | 'sticker' | 'setpoint' | 'checkpoint'
+export type CardKind = 'summary' | 'records' | 'plan' | 'photo' | 'sticker' | 'setpoint' | 'checkpoint' | 'snapshot'
 export type CardFormat = 'story' | 'post'
 export const SIZE: Record<CardFormat, [number, number]> = { story: [1080, 1920], post: [1080, 1350] }
 
@@ -100,7 +101,7 @@ function chartOf(m: Model, end: string): CardChart {
 /* ---------------- the start and the finish of a plan: setpoint and checkpoint ---------------- */
 
 export interface MomentData {
-  kind: 'setpoint' | 'checkpoint'
+  kind: 'setpoint' | 'checkpoint' | 'snapshot'
   title: string; day: string; unit: Unit
   headline: string; start: string; end: string; weeks: number
   pace?: string; part?: string; first?: string
@@ -108,6 +109,8 @@ export interface MomentData {
   /** The checkpoint's headline number: how far the plan moved you. */
   hero?: { value: string; unit: string; tail: string }
   reached?: boolean; workouts?: number; records?: number
+  /** A weight snapshot's path, as change from its start by day. Never the weight itself. */
+  snap?: { pts: { x: number; v: number }[]; days: number; perWeek?: number; count: number; declared: boolean; workouts: number; cardioMin: number }
 }
 
 /** A new plan, shared as the setpoint: what, how long, and what on track looks like. */
@@ -151,13 +154,24 @@ export function checkpointData(p: Plan, res: PlanRecord['result'], ended: string
   }
 }
 
+/** A stretch of weigh-ins, shared as the change: how much, over how long. */
+export function snapshotData(s: Snapshot): MomentData {
+  return {
+    kind: 'snapshot', title: 'Weight snapshot', day: s.to.d, unit: s.unit, headline: 'Weight snapshot', start: s.from.d, end: s.to.d,
+    weeks: Math.max(1, Math.round(s.days / 7)),
+    hero: { value: signed(s.change), unit: s.unit, tail: spanText(s.days) },
+    snap: { pts: s.pts.map(p => ({ x: dayDiff(p.d, s.from.d), v: round(p.v - s.from.v, 1) })), days: s.days, perWeek: s.perWeek, count: s.count, declared: !!s.from.declared, workouts: s.workouts, cardioMin: s.cardioMin },
+  }
+}
+
 export function kindsFor(d: CardData): CardKind[] {
   return ['summary', ...(d.records.length ? ['records' as const] : []), ...(d.plan ? ['plan' as const] : []), 'photo', 'sticker']
 }
 
-export const KIND_NAME: Record<CardKind, string> = { summary: 'Summary', records: 'Records', plan: 'Plan', photo: 'Your photo', sticker: 'Sticker', setpoint: 'Setpoint', checkpoint: 'Checkpoint' }
+export const KIND_NAME: Record<CardKind, string> = { summary: 'Summary', records: 'Records', plan: 'Plan', photo: 'Your photo', sticker: 'Sticker', setpoint: 'Setpoint', checkpoint: 'Checkpoint', snapshot: 'Snapshot' }
 
 export function momentAlt(m: MomentData) {
+  if (m.kind === 'snapshot') return 'Weight snapshot: ' + m.hero!.value + ' ' + m.unit + ' ' + m.hero!.tail + ', ' + rangeText(m.start, m.end)
   return m.kind === 'setpoint' ? 'New setpoint: ' + m.headline + ', ' + m.weeks + ' weeks to ' + fullDate(m.end)
     : 'Checkpoint: ' + m.headline + (m.hero ? ', ' + m.hero.value + ' ' + m.hero.unit + ' ' + m.hero.tail : '') + (m.reached ? ', goal reached' : '')
 }
@@ -673,6 +687,77 @@ async function checkpointCard(c: X, m: MomentData, f: CardFormat) {
   if (charted) ln.draw(c, ln.last(foot))
 }
 
+/** A weight snapshot: the change as the hero, then the path it took, drawn as change from the start so no weight is printed. */
+async function snapshotCard(c: X, m: MomentData, f: CardFormat) {
+  const [W, H] = SIZE[f], story = f === 'story', P = 88, sn = m.snap!
+  ground(c, W, H); motifFor(c, W, H, 'snapshot', f); await header(c, W, story ? 96 : 80, P, m)
+  const foot = H - (story ? 110 : 64)
+  const ln = momentLines([rangeText(m.start, m.end) + ', ' + m.end.slice(0, 4), ...(sn.declared ? ['From my plan’s starting weight'] : [])], story, W, P)
+  let charted = false
+  await centred(c, W, H, story ? 330 : 258, foot, (c, y) => {
+    label(c, 'Weight snapshot', P, y, story ? 32 : 28, C.gold)
+    y += story ? 40 : 28
+    const hero = m.hero!, big = story ? 360 : 250
+    font(c, 700, big, NUM); c.fillStyle = C.gold2; c.textBaseline = 'alphabetic'
+    const vw = c.measureText(hero.value).width
+    c.fillText(hero.value, P - big * 0.03, y + big * 0.74)
+    font(c, 600, Math.round(big * 0.3), NUM); c.fillStyle = C.ink; c.fillText(hero.unit, P + vw + big * 0.05, y + big * 0.74)
+    y += big * 0.74 + (story ? 70 : 52)
+    font(c, 500, story ? 48 : 40); c.fillStyle = C.soft; c.fillText(clip(c, hero.tail, W - 2 * P), P, y)
+    y += story ? 80 : 60
+    const vs = story ? 104 : 84, lpx = story ? 26 : 22
+    // The work behind the number. Nothing here gives away the weight itself.
+    const facts: Stat[] = [
+      ...(sn.perWeek != null ? [{ label: 'Per week', value: signed(sn.perWeek), unit: m.unit }] : []),
+      ...(sn.workouts ? [{ label: sn.workouts === 1 ? 'Workout' : 'Workouts', value: String(sn.workouts) }] : []),
+      ...(sn.cardioMin >= 60 ? [{ label: 'Cardio', value: num(round(sn.cardioMin / 60, 1)), unit: 'hr' }] : sn.cardioMin ? [{ label: 'Cardio', value: String(sn.cardioMin), unit: 'min' }] : []),
+      { label: 'Weigh-ins', value: String(sn.count) },
+    ].slice(0, 3)
+    y += vs * 0.72
+    statRow(c, facts, P, y, W - 2 * P, vs, lpx)
+    y += lpx * 1.9 + (story ? 84 : 60)
+    const top = y, bottom = foot - ln.height - (story ? 70 : 56)
+    if (sn.pts.length > 1 && bottom - top >= (story ? 300 : 180)) {
+      snapChart(c, sn, m.start, m.end, P, top, W - 2 * P, bottom - top - (story ? 48 : 40), story)
+      charted = true
+      return foot
+    }
+    ln.draw(c, y + (story ? 30 : 20))
+    return y + (story ? 30 : 20) + ln.height
+  })
+  if (charted) ln.draw(c, ln.last(foot))
+}
+
+function snapChart(c: X, s: NonNullable<MomentData['snap']>, start: string, end: string, x: number, y: number, w: number, h: number, story: boolean) {
+  const vs = s.pts.map(p => p.v)
+  let lo = Math.min(0, ...vs), hi = Math.max(0, ...vs)
+  const pad = Math.max((hi - lo) * 0.14, 0.3); lo -= pad; hi += pad
+  const span = Math.max(1, s.days)
+  const X0 = (d: number) => x + d / span * w, Y0 = (v: number) => y + (hi - v) / (hi - lo) * h
+  const pts = s.pts.map(p => [X0(p.x), Y0(p.v)] as [number, number])
+  const line = smoothPath(pts), base = y + h, first = pts[0], last = pts[pts.length - 1]
+  const g = c.createLinearGradient(0, y, 0, base)
+  g.addColorStop(0, 'rgba(238,182,60,0.36)'); g.addColorStop(1, 'rgba(238,182,60,0)')
+  c.fillStyle = g; c.fill(new Path2D(line + 'L' + last[0].toFixed(1) + ' ' + base + 'L' + first[0].toFixed(1) + ' ' + base + 'Z'))
+  // where it started
+  const z = Y0(0), lp = story ? 28 : 24, down = (vs.at(-1) ?? 0) <= 0
+  c.strokeStyle = 'rgba(243,240,232,0.35)'; c.lineWidth = 2; c.setLineDash([10, 12])
+  c.beginPath(); c.moveTo(x, z); c.lineTo(x + w, z); c.stroke(); c.setLineDash([])
+  font(c, 600, lp); c.fillStyle = C.soft; c.textAlign = 'right'; c.textBaseline = 'alphabetic'
+  c.fillText('Start', x + w, down ? z - 16 : z + lp + 10); c.textAlign = 'left'
+  // the path
+  c.strokeStyle = C.gold2; c.lineWidth = story ? 7 : 6; c.lineJoin = 'round'; c.lineCap = 'round'
+  c.stroke(new Path2D(line))
+  const r = story ? 7 : 6
+  for (const p of pts.slice(1, -1)) { c.beginPath(); c.arc(p[0], p[1], r, 0, Math.PI * 2); c.fillStyle = C.gold2; c.fill() }
+  c.beginPath(); c.arc(first[0], first[1], story ? 13 : 11, 0, Math.PI * 2); c.fillStyle = C.bg; c.fill(); c.lineWidth = 5; c.strokeStyle = C.gold2; c.stroke()
+  c.beginPath(); c.arc(last[0], last[1], story ? 18 : 15, 0, Math.PI * 2); c.fillStyle = C.gold; c.fill(); c.lineWidth = 6; c.strokeStyle = C.bg; c.stroke()
+  // the two dates
+  font(c, 500, lp - 2); c.fillStyle = C.mute; c.textBaseline = 'alphabetic'
+  c.fillText(shortDate(start), x, base + lp + 18)
+  c.textAlign = 'right'; c.fillText(shortDate(end), x + w, base + lp + 18); c.textAlign = 'left'
+}
+
 /** Their own photo behind the numbers. Dark at the top and bottom so the text always reads. */
 async function photo(c: X, d: CardData, f: CardFormat, img: CanvasImageSource & { width: number; height: number }) {
   const [W, H] = SIZE[f], story = f === 'story', P = 80
@@ -733,6 +818,7 @@ export async function drawCard(kind: CardKind, f: CardFormat, data: CardData | M
   const d = data as CardData
   if (kind === 'setpoint') await setpointCard(c, data as MomentData, f)
   else if (kind === 'checkpoint') await checkpointCard(c, data as MomentData, f)
+  else if (kind === 'snapshot') await snapshotCard(c, data as MomentData, f)
   else if (kind === 'summary') await summary(c, d, f)
   else if (kind === 'records') await records(c, d, f)
   else if (kind === 'plan') await plan(c, d, f)

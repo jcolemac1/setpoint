@@ -2,13 +2,13 @@ import { h } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { Plan, ReportDoc, TestPlan } from '../types'
 import { S, col, history, savePlan, saveProfile, sortedDays, today, toast, unit, write } from '../store'
-import { goalStatus, totals, weeklyRate } from '../stats'
+import { goalStatus, latestWeight, totals, weeklyRate } from '../stats'
 import { phaseFor } from '../plan'
 import { convert } from '../units'
 import { applyFix, planFix, reportText, type PlanFix } from '../coach'
 import { blockStats, liftPace, plateaus, scoreHistory, testPlan, volumeTargets, weekScore, weekVolume, weightPace, type BlockStats, type Stall } from '../insights'
 import { DEFAULT_VOLUME, MUSCLES, type Muscle } from '../muscles'
-import { addDays, clock, dayDiff, fullDate, mondayOf, num, round, shortDate, uid } from '../util'
+import { addDays, clock, dayDiff, fmt, fullDate, mondayOf, num, round, shortDate, uid } from '../util'
 import { Bar, Field, Seg, Sheet, Spinner, useAsync } from './kit'
 import { IBar, IChart, IDownload, IEdit, INote, ISpark, IStar, ITrash, ITrophy } from '../icons'
 
@@ -17,6 +17,7 @@ export function GoalsCard() {
   const plan = S.plan, u = unit()
   if (!plan?.goals.length) return null
   const rate = weeklyRate()
+  const lw = latestWeight(u).last
   return <section class="card hero">
     <div class="head"><ITrophy /><h2>Goals</h2><span class="tiny">by {fullDate(plan.end)}</span></div>
     {plan.goals.map(g => {
@@ -27,7 +28,7 @@ export function GoalsCard() {
       return <div class="goalrow">
         <div class="spread"><b>{g.label}</b><span class="nowrap">{s.currentText} → <b>{target}</b></span></div>
         {s.pct != null && <Bar value={s.pct * 100} max={100} label={g.label + ' progress'} />}
-        <div class="tiny">{s.done ? 'Reached. ' : ''}{s.detail}{g.by ? ' · target ' + shortDate(g.by) : ''}{g.metric === 'weight' && rate != null ? ' · trend ' + (rate > 0 ? '+' : '') + round(rate, 2) + ' ' + u + '/week' : ''}</div>
+        <div class="tiny">{s.done ? 'Reached. ' : ''}{s.detail}{g.metric === 'weight' && lw && s.detail === '7-day average' ? ' · last weigh-in ' + fmt(lw.v) + ' ' + u + ', ' + shortDate(lw.d) : ''}{g.by ? ' · target ' + shortDate(g.by) : ''}{g.metric === 'weight' && rate != null ? ' · trend ' + (rate > 0 ? '+' : '') + round(rate, 2) + ' ' + u + '/week' : ''}</div>
         {pace && pace.status !== 'done' && <div class={'pace ' + pace.status}>{pace.text}</div>}
       </div>
     })}

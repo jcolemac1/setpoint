@@ -61,3 +61,29 @@ export function safeLocal<T>(key: string, fallback: T): T {
 export function saveLocal(key: string, v: unknown) {
   try { if (v === undefined || v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)) } catch { /* storage unavailable */ }
 }
+
+/**
+ * A smooth line through points (in drawing coordinates, x increasing) that never overshoots them:
+ * monotone cubic (Fritsch–Carlson), as an SVG path string. Canvas takes it through Path2D.
+ */
+export function smoothPath(p: [number, number][]) {
+  const f = (n: number) => n.toFixed(1), n = p.length
+  if (!n) return ''
+  if (n < 3) return p.map((q, i) => (i ? 'L' : 'M') + f(q[0]) + ' ' + f(q[1])).join('')
+  const dx: number[] = [], s: number[] = []
+  for (let i = 0; i < n - 1; i++) { dx[i] = p[i + 1][0] - p[i][0]; s[i] = dx[i] ? (p[i + 1][1] - p[i][1]) / dx[i] : 0 }
+  const m: number[] = [s[0]]
+  for (let i = 1; i < n - 1; i++) m[i] = s[i - 1] * s[i] <= 0 ? 0 : (s[i - 1] + s[i]) / 2
+  m[n - 1] = s[n - 2]
+  for (let i = 0; i < n - 1; i++) {
+    if (!s[i]) { m[i] = 0; m[i + 1] = 0; continue }
+    const a = m[i] / s[i], b = m[i + 1] / s[i], h = a * a + b * b
+    if (h > 9) { const k = 3 / Math.sqrt(h); m[i] = k * a * s[i]; m[i + 1] = k * b * s[i] }
+  }
+  let d = 'M' + f(p[0][0]) + ' ' + f(p[0][1])
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3
+    d += 'C' + f(p[i][0] + h) + ' ' + f(p[i][1] + m[i] * h) + ' ' + f(p[i + 1][0] - h) + ' ' + f(p[i + 1][1] - m[i + 1] * h) + ' ' + f(p[i + 1][0]) + ' ' + f(p[i + 1][1])
+  }
+  return d
+}

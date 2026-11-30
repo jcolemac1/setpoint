@@ -141,6 +141,19 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.4}
 .fig{position:relative;height:220px;margin:6px -4px 0}
 .fig svg{position:absolute;inset:0;width:100%;height:100%}
 .fig text{font:13px var(--txt);fill:var(--mute)}
+.snap .seg{margin-bottom:2px}
+.snaphero{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px;margin:16px 0 4px}
+.snaphero .n{font:700 68px/.9 var(--num);letter-spacing:-.01em;color:var(--ink)}
+.snaphero .n.good{color:var(--gold2)}
+.snaphero .u{font:600 26px/1 var(--num);color:var(--ink);margin-left:-4px}
+.snaphero .tail{font:500 17px var(--txt);color:var(--soft)}
+.snapfig{position:relative;height:150px;margin:12px -4px 2px}
+.snapfig svg{position:absolute;inset:0;width:100%;height:100%}
+.snapfig text{font:12px var(--txt);fill:var(--mute)}
+.snapstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin:12px 0 14px}
+.snapstats div{background:var(--raise);border-radius:12px;padding:10px 12px}
+.snapstats b{display:block;font:600 22px/1.1 var(--num);white-space:nowrap}
+.snapstats span{display:block;font-size:12px;line-height:1.3;color:var(--mute);margin-top:2px}
 /* workout */
 .wo{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column}
 .wo .wohead{display:flex;align-items:center;gap:8px;padding:calc(8px + var(--safe-t)) 10px 8px 12px;border-bottom:1px solid var(--line2);background:#121211}
