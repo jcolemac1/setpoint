@@ -107,7 +107,7 @@ export interface MomentData {
   pace?: string; part?: string; first?: string
   chart?: CardChart
   /** The checkpoint's headline number: how far the plan moved you. */
-  hero?: { value: string; unit: string; tail: string }
+  hero?: { value: string; unit: string; tail: string; lift?: string }
   reached?: boolean; workouts?: number; records?: number
   /** A weight snapshot's path, as change from its start by day. Never the weight itself. */
   snap?: { pts: { x: number; v: number }[]; days: number; perWeek?: number; count: number; declared: boolean; workouts: number; cardioMin: number }
@@ -146,7 +146,7 @@ export function checkpointData(p: Plan, res: PlanRecord['result'], ended: string
   } else if (m?.kind === 'lift' && res.liftEnd != null && res.liftStart != null) {
     const g = res.liftEnd - res.liftStart
     reached = res.liftEnd >= m.target
-    hero = { value: (g < 0 ? '−' : '+') + num(Math.abs(round(g, 0))), unit: m.unit, tail: 'on ' + m.name.toLowerCase() + ' in ' + weeks + ' weeks' }
+    hero = { value: (g < 0 ? '−' : '+') + num(Math.abs(round(g, 0))), unit: m.unit, tail: 'on ' + m.name.toLowerCase() + ' in ' + weeks + ' weeks', lift: m.name }
   }
   return {
     kind: 'checkpoint', title: headline, day: end, unit: u, headline, start: p.start, end, weeks, chart,
@@ -177,7 +177,7 @@ export function momentAlt(m: MomentData) {
 }
 
 export function cardAlt(kind: CardKind, d: CardData) {
-  const s = stats(d).map(x => x.value + (x.unit ? ' ' + x.unit : '') + ' ' + x.label.toLowerCase()).join(', ')
+  const s = two(d).map(x => x.value + (x.unit ? ' ' + x.unit : '') + ' ' + x.label.toLowerCase()).join(', ')
   if (kind === 'records') return d.records.length + (d.records.length === 1 ? ' new record' : ' new records') + ': ' + d.records.map(r => r.name).join(', ')
   if (kind === 'plan' && d.plan) return d.plan.headline + ', week ' + d.plan.week + ' of ' + d.plan.weeks + (d.plan.status ? ', ' + d.plan.status.toLowerCase() : '')
   return d.title + ': ' + s
@@ -282,52 +282,37 @@ function motifFor(c: X, W: number, H: number, kind: CardKind, f: CardFormat) {
   motif(c, tipX - HORN_TIP[0] * size / 1000, tipY - HORN_TIP[1] * size / 1000, size)
 }
 
-/** The mark: the bull on its own, then the wordmark; the date on the right. */
-async function header(c: X, W: number, y: number, P: number, d: { day: string }, s = 96, shadow = false) {
+/** The mark: the bull on its own, then the wordmark. */
+async function mark(c: X, x: number, y: number, s: number, shadow = false) {
   const img = await logo()
   if (shadow) { c.save(); c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 18 }
-  c.drawImage(img, P - s * 0.06, y, s, s)
-  c.textBaseline = 'middle'
-  font(c, 600, Math.round(s * 0.46), NUM); c.fillStyle = C.gold; spaced(c, 'SETPOINT', P + s * 0.98, y + s * 0.56, 6)
-  font(c, 600, Math.round(s * 0.27)); c.fillStyle = shadow ? C.ink : C.soft
-  spaced(c, fullDate(d.day).toUpperCase(), W - P, y + s * 0.56, 3, 'right')
+  c.drawImage(img, x - s * 0.06, y, s, s)
+  c.textBaseline = 'middle'; font(c, 600, Math.round(s * 0.46), NUM); c.fillStyle = C.gold
+  spaced(c, 'SETPOINT', x + s * 0.98, y + s * 0.56, 6)
   if (shadow) c.restore()
 }
 
 interface Stat { label: string; value: string; unit?: string; gold?: boolean }
-function stats(d: CardData): Stat[] {
-  const out: Stat[] = []
-  if (d.minutes) out.push(d.minutes < 60 ? { label: 'Time', value: String(d.minutes), unit: 'min' } : { label: 'Time', value: Math.floor(d.minutes / 60) + ':' + String(d.minutes % 60).padStart(2, '0'), unit: 'hr' })
-  out.push(d.volume >= 100000 ? { label: 'Volume', value: num(Math.round(d.volume / 1000)) + 'k', unit: d.unit } : d.volume > 0 ? { label: 'Volume', value: num(d.volume), unit: d.unit } : { label: 'Reps', value: num(d.reps) })
-  out.push({ label: 'Sets', value: String(d.sets) })
-  // A record count only when there is one: "0 records" is nothing to post.
-  if (d.records.length) out.push({ label: d.records.length === 1 ? 'Record' : 'Records', value: String(d.records.length), gold: true })
-  if (out.length < 4) out.push({ label: 'Exercises', value: String(d.lifts.length) })
-  if (out.length < 4 && d.volume > 0) out.push({ label: 'Reps', value: num(d.reps) })
-  return out.slice(0, 4)
+/** Big numbers say "15.4K", not "15,390". */
+const short = (n: number) => n >= 10000 ? round(n / 1000, n >= 100000 ? 0 : 1).toLocaleString('en-US') + 'K' : num(n)
+const dur = (m: number) => m < 60 ? m + ' MIN' : Math.floor(m / 60) + ' HR' + (m % 60 ? ' ' + (m % 60) + ' MIN' : '')
+/** The two numbers a workout is shared with: how much, and how long. */
+function two(d: CardData): Stat[] {
+  const a: Stat = d.volume > 0 ? { label: 'Volume', value: short(d.volume), unit: d.unit } : { label: 'Reps', value: num(d.reps) }
+  const b: Stat = !d.minutes ? { label: 'Sets', value: String(d.sets) }
+    : d.minutes < 60 ? { label: 'Time', value: String(d.minutes), unit: 'min' }
+    : { label: 'Time', value: Math.floor(d.minutes / 60) + ':' + String(d.minutes % 60).padStart(2, '0'), unit: 'hr' }
+  return [a, b]
 }
 
-/** One size for every value in a group, the largest at which all of them fit. */
-function statSize(c: X, list: Stat[], maxW: number, px: number) {
-  let size = px
-  for (const s of list) for (;;) {
-    font(c, 700, size, NUM); const vw = c.measureText(s.value).width
-    font(c, 600, Math.round(size * 0.42), NUM); const uw = s.unit ? c.measureText(' ' + s.unit).width : 0
-    if (vw + uw <= maxW || size <= 36) break
-    size -= 4
-  }
-  return size
-}
 /** A stat value with its unit trailing in a smaller, quieter size. */
-function statValue(c: X, s: Stat, x: number, y: number, size: number, align: 'left' | 'center' = 'left') {
+function statValue(c: X, s: Stat, x: number, y: number, size: number) {
   font(c, 700, size, NUM); const vw = c.measureText(s.value).width
-  font(c, 600, Math.round(size * 0.42), NUM); const uw = s.unit ? c.measureText(' ' + s.unit).width : 0
-  const x0 = align === 'center' ? x - (vw + uw) / 2 : x
   c.textBaseline = 'alphabetic'; c.textAlign = 'left'
-  font(c, 700, size, NUM); c.fillStyle = s.gold ? C.gold : C.ink; c.fillText(s.value, x0, y)
-  if (s.unit) { font(c, 600, Math.round(size * 0.42), NUM); c.fillStyle = C.mute; c.fillText(' ' + s.unit, x0 + vw, y) }
+  c.fillStyle = s.gold ? C.gold : C.ink; c.fillText(s.value, x, y)
+  if (s.unit) { font(c, 600, Math.round(size * 0.42), NUM); c.fillStyle = C.mute; c.fillText(' ' + s.unit, x + vw, y) }
 }
-/** Values over labels in equal columns, for photo and sticker cards. */
+/** Values over labels in columns, for the photo and the sticker. */
 function statRow(c: X, list: Stat[], x: number, y: number, w: number, px: number, lpx: number) {
   const widthAt = (s: Stat, size: number) => {
     font(c, 700, size, NUM); const vw = c.measureText(s.value).width
@@ -335,7 +320,6 @@ function statRow(c: X, list: Stat[], x: number, y: number, w: number, px: number
     font(c, 600, lpx); const lw = spacedW(c, s.label.toUpperCase(), lpx * 0.12)
     return Math.max(vw + uw, lw)
   }
-  // Natural widths with even gaps; shrink everything together if the row is too wide.
   let size = px, widths = list.map(s => widthAt(s, size))
   while (widths.reduce((a, b) => a + b, 0) + 48 * (list.length - 1) > w && size > 40) { size -= 4; widths = list.map(s => widthAt(s, size)) }
   const gap = Math.min(96, (w - widths.reduce((a, b) => a + b, 0)) / Math.max(1, list.length - 1))
@@ -346,10 +330,6 @@ function statRow(c: X, list: Stat[], x: number, y: number, w: number, px: number
 function label(c: X, text: string, x: number, y: number, px = 28, color = C.mute, align: 'left' | 'right' | 'center' = 'left') {
   font(c, 600, px); c.fillStyle = color; c.textBaseline = 'alphabetic'
   return spaced(c, text.toUpperCase(), x, y, px * 0.12, align)
-}
-
-function kicker(d: CardData) {
-  return d.plan ? (d.plan.maintain ? 'Maintenance · week ' + d.plan.week : 'Week ' + d.plan.week + ' of ' + d.plan.weeks + ' · ' + d.plan.headline) : 'Workout complete'
 }
 
 /** Fits a title on one line, or on two at a larger size when one line would get too small. */
@@ -366,381 +346,162 @@ function wrapTitle(c: X, text: string, maxW: number, px: number, min: number) {
       if (c.measureText(a).width <= maxW && c.measureText(b).width <= maxW) return { size: s, lines: [a, b] }
     }
   }
-  // Still too long: two lines at the floor size, the second one cut short.
   font(c, 700, floor, NUM)
   let k = 1
   while (k < words.length && c.measureText(words.slice(0, k + 1).join(' ')).width <= maxW) k++
   return words.length > 1 ? { size: floor, lines: [clip(c, words.slice(0, k).join(' '), maxW), clip(c, words.slice(k).join(' '), maxW)] } : { size: one, lines: [clip(c, text, maxW)] }
 }
 
-/** Draws content on a clear layer, then places it lower when it's short, so the card isn't top-heavy. */
-async function centred(c: X, W: number, H: number, top: number, bottom: number, draw: (l: X, y: number) => Promise<number> | number) {
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H
-  const end = await draw(cv.getContext('2d')!, top)
-  const free = bottom - end
-  c.drawImage(cv, 0, free > 0 ? Math.round(free * 0.42) : 0)
-  cv.width = cv.height = 0
-}
-
-/** Draws a title from its top edge; returns the height used. */
-function title(c: X, text: string, x: number, y: number, maxW: number, px: number, min: number) {
-  const t = wrapTitle(c, text.toUpperCase(), maxW, px, min)
-  font(c, 700, t.size, NUM); c.fillStyle = C.ink; c.textBaseline = 'alphabetic'
-  t.lines.forEach((l, i) => c.fillText(l, x, y + t.size * 0.78 + i * t.size * 0.92))
-  return t.size * 0.78 + (t.lines.length - 1) * t.size * 0.92
-}
-
-function box(c: X, x: number, y: number, w: number, h: number, r: number) {
-  rr(c, x, y, w, h, r); c.fillStyle = C.panel; c.fill(); c.strokeStyle = C.line; c.lineWidth = 2; c.stroke()
-}
-
-async function summary(c: X, d: CardData, f: CardFormat) {
-  const [W, H] = SIZE[f], story = f === 'story', P = 88
-  ground(c, W, H); motifFor(c, W, H, 'summary', f); await header(c, W, story ? 96 : 80, P, d)
-  const footer = d.muscles.length ? (story ? 180 : 130) : 70
-  await centred(c, W, H, story ? 330 : 262, H - footer - (story ? 20 : 10), (c, y) => {
-    font(c, 600, story ? 32 : 28); c.fillStyle = C.gold; c.textBaseline = 'alphabetic'
-    spaced(c, clipSpaced(c, kicker(d).toUpperCase(), W - 2 * P, 3), P, y, 3)
-    y += story ? 34 : 26
-    y += title(c, d.title, P, y, W - 2 * P, story ? 172 : 136, story ? 96 : 80) + (story ? 72 : 52)
-    const st = stats(d)
-    if (story) {
-      // Two to a row; an odd last one spans the width.
-      const gap = 24, half = (W - 2 * P - gap) / 2, bh = 226
-      const size = statSize(c, st, half - 72, 124)
-      st.forEach((s, i) => {
-        const row = Math.floor(i / 2), wide = i === st.length - 1 && st.length % 2 === 1
-        const bx = P + (wide ? 0 : (i % 2) * (half + gap)), by = y + row * (bh + gap), bw = wide ? W - 2 * P : half
-        box(c, bx, by, bw, bh, 34)
-        label(c, s.label, bx + 36, by + 62, 28)
-        statValue(c, s, bx + 36, by + bh - 40, size)
-      })
-      y += Math.ceil(st.length / 2) * (bh + gap) - gap + 76
-    } else {
-      const gap = 16, bw = (W - 2 * P - gap * (st.length - 1)) / st.length, bh = 176
-      const size = statSize(c, st, bw - 28, 84)
-      st.forEach((s, i) => {
-        const bx = P + i * (bw + gap)
-        box(c, bx, y, bw, bh, 28)
-        label(c, s.label, bx + bw / 2, y + 50, 22, C.mute, 'center')
-        statValue(c, s, bx + bw / 2, y + bh - 34, size, 'center')
-      })
-      y += bh + 64
-    }
-    // Exercises: name on the left, the best set on the right, a trophy where a record fell.
-    const rowH = story ? 92 : 80
-    label(c, 'Exercises', P, y, story ? 28 : 24)
-    y += story ? 26 : 20
-    const room = Math.max(1, Math.floor((H - footer - y) / rowH))
-    const shown = d.lifts.length > room ? d.lifts.slice(0, room - 1) : d.lifts
-    for (const l of shown) {
-      c.strokeStyle = C.line; c.lineWidth = 2; c.beginPath(); c.moveTo(P, y); c.lineTo(W - P, y); c.stroke()
-      // Name and best set share one baseline, so the row reads as a single line.
-      const mid = y + rowH / 2, base = mid + (story ? 15 : 13)
-      font(c, 600, story ? 54 : 48, NUM); const tw = c.measureText(l.top).width
-      c.textBaseline = 'alphabetic'; c.textAlign = 'right'; c.fillStyle = l.record ? C.gold2 : C.ink; c.fillText(l.top, W - P, base); c.textAlign = 'left'
-      const tx = W - P - tw - (l.record ? (story ? 58 : 50) : 0)
-      if (l.record) trophy(c, tx + 4, base - (story ? 40 : 35), story ? 42 : 36, C.gold2)
-      font(c, 500, story ? 40 : 36); c.fillStyle = C.ink
-      c.fillText(clip(c, l.name, tx - P - 28), P, base)
-      y += rowH
-    }
-    if (shown.length < d.lifts.length) {
-      c.strokeStyle = C.line; c.beginPath(); c.moveTo(P, y); c.lineTo(W - P, y); c.stroke()
-      const more = d.lifts.length - shown.length
-      font(c, 500, story ? 36 : 32); c.fillStyle = C.mute; c.textBaseline = 'middle'; c.fillText('+' + more + ' more ' + (more === 1 ? 'exercise' : 'exercises'), P, y + rowH / 2)
-      y += rowH
-    }
-    return y
-  })
-  if (footer > 70) {
-    c.fillStyle = C.gold; c.fillRect(P, H - (story ? 176 : 122), 64, 4)
-    font(c, 500, story ? 34 : 30); c.fillStyle = C.soft; c.textBaseline = 'alphabetic'
-    c.fillText(clip(c, d.muscles.join(' · '), W - 2 * P), P, H - (story ? 112 : 70))
-  }
-}
-
-function recordLine(r: LiftRecord) {
-  const u = r.unit
-  return r.kind === 'max' ? 'Est. max ' + num(r.e1rm) + ' ' + u + ' · ' + num(r.load) + ' × ' + r.reps
-    : (r.kind === 'heaviest' ? 'Heaviest weight · ' : 'Rep record · ') + num(r.load) + ' ' + u + ' × ' + r.reps
-}
-function recordGain(r: LiftRecord) {
-  const g = r.kind === 'max' ? r.e1rm - r.prev : r.load - r.prev
-  return r.prev > 0 && g > 0 ? '+' + num(round(g, 1)) + ' ' + r.unit : ''
-}
-
-async function records(c: X, d: CardData, f: CardFormat) {
-  const [W, H] = SIZE[f], story = f === 'story', P = 88
-  ground(c, W, H); motifFor(c, W, H, 'records', f); await header(c, W, story ? 96 : 80, P, d)
-  const n = d.records.length
-  const ts = story ? 136 : 96, big = n > 2 ? (story ? 260 : 180) : (story ? 380 : 260)
-  const rowH = story ? 176 : 150, gap = story ? 20 : 16
-  const top0 = story ? 260 : 210, bottom0 = H - (story ? 110 : 70)
-  const head = ts + (story ? 6 : 0) + big * 0.76 + (story ? 96 : 72) + (story ? 66 : 52) + (story ? 76 : 50)
-  const room = Math.max(1, Math.floor((bottom0 - top0 - head + gap) / (rowH + gap)))
-  const rows = Math.min(n, room)
-  // Few records: centre the block rather than leave the bottom empty.
-  let y = Math.max(top0, top0 + (bottom0 - top0 - (head + rows * (rowH + gap) - gap)) / 2 - (story ? 40 : 20))
-  trophy(c, W / 2 - ts / 2, y, ts)
-  y += ts + (story ? 6 : 0)
-  font(c, 700, big, NUM); c.fillStyle = C.gold; c.textAlign = 'center'; c.textBaseline = 'alphabetic'
-  c.fillText(String(n), W / 2, y + big * 0.76); c.textAlign = 'left'
-  y += big * 0.76 + (story ? 96 : 72)
-  font(c, 600, story ? 84 : 66, NUM); c.fillStyle = C.ink
-  spaced(c, n === 1 ? 'NEW RECORD' : 'NEW RECORDS', W / 2, y, story ? 8 : 6, 'center')
-  y += story ? 66 : 52
-  font(c, 500, story ? 36 : 30); c.fillStyle = C.soft; c.textAlign = 'center'
-  c.fillText(clip(c, d.title, W - 2 * P), W / 2, y); c.textAlign = 'left'
-  y += story ? 76 : 50
-  const shown = n > room ? d.records.slice(0, room - 1) : d.records
-  for (const r of shown) {
-    box(c, P, y, W - 2 * P, rowH, 32)
-    const gain = recordGain(r)
-    font(c, 700, story ? 70 : 60, NUM); const gw = gain ? c.measureText(gain).width + 40 : 0
-    if (gain) { c.fillStyle = C.gold; c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillText(gain, W - P - 40, y + rowH / 2 + 4); c.textAlign = 'left' }
-    const maxW = W - 2 * P - 80 - gw
-    c.textBaseline = 'alphabetic'
-    font(c, 600, story ? 44 : 40); c.fillStyle = C.ink; c.fillText(clip(c, r.name, maxW), P + 40, y + (story ? 72 : 62))
-    font(c, 400, story ? 34 : 30); c.fillStyle = C.gold2; c.fillText(clip(c, recordLine(r), maxW), P + 40, y + (story ? 130 : 112))
-    y += rowH + gap
-  }
-  if (shown.length < n) {
-    font(c, 500, story ? 36 : 30); c.fillStyle = C.mute; c.textBaseline = 'middle'
-    c.fillText('+' + (n - shown.length) + ' more', P + 40, y + (story ? 30 : 24))
-  }
-}
-
-/** The on-track range from start to goal, the expected path dashed, and where they are now. */
-function chart(c: X, ch: CardChart, x: number, y: number, w: number, h: number, story: boolean) {
-  const pad = Math.max(ch.full * 0.1, 1)
-  const lo = Math.min(0, ch.dir * ch.full) - (ch.dir < 0 ? pad : 0), hi = Math.max(0, ch.dir * ch.full) + (ch.dir > 0 ? pad : 0)
-  const X0 = (wk: number) => x + wk / ch.weeks * w, Y0 = (v: number) => y + (hi - v) / (hi - lo) * h
-  // band
-  c.beginPath()
-  ch.pts.forEach((p, i) => { const px = X0(p.w), py = Y0(ch.dir * p.low); if (i) c.lineTo(px, py); else c.moveTo(px, py) })
-  for (let i = ch.pts.length - 1; i >= 0; i--) c.lineTo(X0(ch.pts[i].w), Y0(ch.dir * ch.pts[i].high))
-  c.closePath(); c.fillStyle = 'rgba(238,182,60,0.22)'; c.fill()
-  // start and goal lines
-  c.lineWidth = 2; c.strokeStyle = C.line; c.setLineDash([])
-  c.beginPath(); c.moveTo(x, Y0(0)); c.lineTo(x + w, Y0(0)); c.stroke()
-  c.strokeStyle = 'rgba(243,240,232,0.35)'; c.setLineDash([10, 12])
-  c.beginPath(); c.moveTo(x, Y0(ch.dir * ch.full)); c.lineTo(x + w, Y0(ch.dir * ch.full)); c.stroke()
-  // expected path
-  c.strokeStyle = C.gold2; c.lineWidth = story ? 5 : 4; c.setLineDash([16, 12])
-  c.beginPath(); ch.pts.forEach((p, i) => { const px = X0(p.w), py = Y0(ch.dir * p.mid); if (i) c.lineTo(px, py); else c.moveTo(px, py) }); c.stroke()
-  c.setLineDash([])
-  // labels
-  const lp = story ? 30 : 26
-  // The goal label sits at the start of the goal line, where the band hasn't reached yet.
-  font(c, 600, lp); c.textBaseline = 'alphabetic'; c.fillStyle = C.soft
-  c.fillText('Goal ' + (ch.dir < 0 ? '−' : '+') + num(round(ch.full, 1)) + ' ' + ch.unit, x, ch.dir < 0 ? Y0(-ch.full) - 14 : Y0(ch.full) + lp + 10)
-  font(c, 500, lp - 2); c.fillStyle = C.mute
-  for (let wk = 4; wk <= ch.weeks; wk += 4) { c.textAlign = wk === ch.weeks ? 'right' : 'center'; c.fillText('W' + wk, X0(wk), y + h + lp + 14) }
-  c.textAlign = 'left'
-  const dot = (px: number, py: number) => {
-    const r = story ? 16 : 13
-    c.beginPath(); c.arc(px, py, r, 0, Math.PI * 2); c.fillStyle = C.gold; c.fill(); c.lineWidth = 6; c.strokeStyle = C.bg; c.stroke()
-  }
-  // the path actually taken
-  if (ch.actual?.length) {
-    const a = ch.actual
-    c.strokeStyle = C.ink; c.lineWidth = story ? 5 : 4; c.lineJoin = 'round'; c.lineCap = 'round'
-    c.beginPath(); a.forEach((p, i) => { const px = X0(Math.min(p.w, ch.weeks)), py = Y0(ch.dir * p.v); if (i) c.lineTo(px, py); else c.moveTo(px, py) }); c.stroke()
-    const last = a[a.length - 1]; dot(X0(Math.min(last.w, ch.weeks)), Y0(ch.dir * last.v))
-  }
-  // now
-  if (ch.nowW < 0) return
-  const nx = X0(ch.nowW)
-  c.strokeStyle = 'rgba(238,182,60,0.7)'; c.lineWidth = 3; c.setLineDash([4, 8])
-  c.beginPath(); c.moveTo(nx, y - 8); c.lineTo(nx, y + h); c.stroke(); c.setLineDash([])
-  font(c, 700, lp, TXT); c.fillStyle = C.gold; c.textAlign = nx > x + w - 60 ? 'right' : nx < x + 60 ? 'left' : 'center'
-  c.fillText('NOW', nx, y - 20); c.textAlign = 'left'
-  if (ch.nowV != null) dot(nx, Y0(ch.dir * ch.nowV))
-}
-
-async function plan(c: X, d: CardData, f: CardFormat) {
-  const p = d.plan!, [W, H] = SIZE[f], story = f === 'story', P = 88
-  ground(c, W, H); motifFor(c, W, H, 'plan', f); await header(c, W, story ? 96 : 80, P, d)
-  const foot = H - (story ? 110 : 64)
-  const lines = [p.next, 'Workout ' + p.workout + (p.maintain ? '' : ' of this plan') + ' · ' + d.title].filter(Boolean) as string[]
-  const lineH = story ? 54 : 44, linesH = lines.length * lineH
-  const writeLines = (c: X, base: number) => {
-    font(c, 500, story ? 36 : 30); c.textBaseline = 'alphabetic'
-    lines.forEach((l, i) => { c.fillStyle = i === 0 && p.next ? C.ink : C.soft; c.fillText(clip(c, l, W - 2 * P), P, base + i * lineH) })
-  }
-  let charted = false
-  await centred(c, W, H, story ? 330 : 258, foot, (c, y) => {
-    label(c, p.maintain ? 'Between plans' : 'My plan', P, y, story ? 32 : 28, C.gold)
-    y += story ? 34 : 24
-    y += title(c, p.headline, P, y, W - 2 * P, story ? 140 : 112, 72) + (story ? 120 : 84)
-    // WEEK 6 / 14, the week number as the hero
-    const big = p.chart ? (story ? 300 : 190) : (story ? 420 : 260)
-    font(c, 600, story ? 64 : 50, NUM); c.fillStyle = C.soft; c.textBaseline = 'alphabetic'; spaced(c, 'WEEK', P, y, 6)
-    y += 6
-    font(c, 700, big, NUM); c.fillStyle = C.gold; const bw = c.measureText(String(p.week)).width
-    c.fillText(String(p.week), P - big * 0.03, y + big * 0.76)
-    if (!p.maintain) { font(c, 600, Math.round(big * 0.27), NUM); c.fillStyle = C.ink; c.fillText('/ ' + p.weeks, P + bw + 20, y + big * 0.76) }
-    y += big * 0.76 + (story ? 56 : 40)
-    if (!p.maintain) {
-      const gap = p.weeks > 16 ? 6 : 10, sw = (W - 2 * P - gap * (p.weeks - 1)) / p.weeks, sh = story ? 16 : 12
-      for (let i = 0; i < p.weeks; i++) { rr(c, P + i * (sw + gap), y, sw, sh, sh / 2); c.fillStyle = i < p.week ? C.gold : C.line; c.fill() }
-      y += sh + (story ? 64 : 44)
-    }
-    if (p.status) {
-      font(c, 700, story ? 36 : 30); const t = p.status.toUpperCase(); const tw = spacedW(c, t, 3) + 56, th = story ? 72 : 60
-      rr(c, P, y, tw, th, th / 2); c.fillStyle = C.gold; c.fill()
-      c.fillStyle = C.goldink; c.textBaseline = 'middle'; spaced(c, t, P + 28, y + th / 2 + 2, 3)
-      if (p.change) { font(c, 600, story ? 60 : 50, NUM); c.fillStyle = C.ink; c.fillText(clip(c, p.change, W - 2 * P - tw - 30), P + tw + 30, y + th / 2 + 2) }
-      y += th + (story ? 56 : 40)
-    }
-    if (p.chart) {
-      const top = y + (story ? 66 : 50), bottom = foot - linesH - (story ? 70 : 56)
-      if (bottom - top >= (story ? 280 : 170)) {
-        label(c, 'What on track looks like', P, y + (story ? 8 : 4), story ? 26 : 22)
-        chart(c, p.chart, P, top + (story ? 30 : 24), W - 2 * P, bottom - top - (story ? 30 : 24), story)
-        charted = true
-        return foot
-      }
-    }
-    // No chart: the lines follow the content and the whole block is centred.
-    writeLines(c, y + (story ? 30 : 20))
-    return y + (story ? 30 : 20) + linesH
-  })
-  if (charted) writeLines(c, foot - (lines.length - 1) * lineH)
-}
-
-/** Lines under a moment card's content: kept at the foot when a chart fills the space, else right after the content. */
-function momentLines(lines: string[], story: boolean, W: number, P: number) {
-  const lineH = story ? 54 : 44
-  return {
-    height: lines.length * lineH,
-    draw(c: X, base: number) {
-      font(c, 500, story ? 36 : 30); c.textBaseline = 'alphabetic'
-      lines.forEach((l, i) => { c.fillStyle = i === 0 ? C.ink : C.soft; c.fillText(clip(c, l, W - 2 * P), P, base + i * lineH) })
-    },
-    last: (foot: number) => foot - (lines.length - 1) * lineH,
-  }
-}
-
-/** Fill the space left with the on-track chart, if there's room for it. Returns whether it was drawn. */
-function momentChart(c: X, ch: CardChart | undefined, y: number, bottom: number, W: number, P: number, story: boolean, finished = false) {
-  if (!ch) return false
-  const top = y + (story ? 66 : 50)
-  if (bottom - top < (story ? 280 : 170)) return false
-  label(c, ch.actual ? 'The path inside the range' : finished ? 'The on-track range' : 'What on track looks like', P, y + (story ? 8 : 4), story ? 26 : 22)
-  chart(c, ch, P, top + (story ? 30 : 24), W - 2 * P, bottom - top - (story ? 30 : 24), story)
-  return true
-}
-
-/** The start of a plan: the setpoint. */
-async function setpointCard(c: X, m: MomentData, f: CardFormat) {
-  const [W, H] = SIZE[f], story = f === 'story', P = 88
-  ground(c, W, H); motifFor(c, W, H, 'setpoint', f); await header(c, W, story ? 96 : 80, P, m)
-  const foot = H - (story ? 110 : 64)
-  const ln = momentLines([m.first, m.part].filter(Boolean) as string[], story, W, P)
-  let charted = false
-  await centred(c, W, H, story ? 330 : 258, foot, (c, y) => {
-    label(c, 'New setpoint', P, y, story ? 32 : 28, C.gold)
-    y += story ? 34 : 24
-    y += title(c, m.headline, P, y, W - 2 * P, story ? 168 : 128, 80) + (story ? 84 : 60)
-    const vs = story ? 112 : 88, lpx = story ? 26 : 22
-    const facts: Stat[] = [{ label: 'Weeks', value: String(m.weeks) }, { label: 'Finish', value: shortDate(m.end) }, ...(m.pace ? [{ label: 'Pace', value: m.pace }] : [])]
-    y += vs * 0.72
-    statRow(c, facts, P, y, W - 2 * P, vs, lpx)
-    y += lpx * 1.9 + (story ? 84 : 66)
-    if (momentChart(c, m.chart, y, foot - ln.height - (story ? 70 : 56), W, P, story)) { charted = true; return foot }
-    ln.draw(c, y + (story ? 30 : 20))
-    return y + (story ? 30 : 20) + ln.height
-  })
-  if (charted) ln.draw(c, ln.last(foot))
-}
-
-/** The finish of a plan: a checkpoint, with how far it moved you. */
-async function checkpointCard(c: X, m: MomentData, f: CardFormat) {
-  const [W, H] = SIZE[f], story = f === 'story', P = 88
-  ground(c, W, H); motifFor(c, W, H, 'checkpoint', f); await header(c, W, story ? 96 : 80, P, m)
-  const foot = H - (story ? 110 : 64)
-  const ln = momentLines([shortDate(m.start) + ', ' + m.start.slice(0, 4) + ' to ' + fullDate(m.end)], story, W, P)
-  let charted = false
-  await centred(c, W, H, story ? 330 : 258, foot, (c, y) => {
-    label(c, m.reached ? 'Checkpoint · goal reached' : 'Checkpoint', P, y, story ? 32 : 28, C.gold)
-    y += story ? 34 : 24
-    y += title(c, m.headline, P, y, W - 2 * P, story ? 140 : 112, 72) + (story ? 100 : 72)
-    const hero = m.hero!, big = story ? 290 : 200
-    font(c, 700, big, NUM); c.fillStyle = C.gold; c.textBaseline = 'alphabetic'
-    const vw = c.measureText(hero.value).width
-    c.fillText(hero.value, P - big * 0.02, y + big * 0.74)
-    font(c, 600, Math.round(big * 0.34), NUM); c.fillStyle = C.ink; c.fillText(hero.unit, P + vw + big * 0.06, y + big * 0.74)
-    y += big * 0.74 + (story ? 62 : 46)
-    font(c, 500, story ? 40 : 34); c.fillStyle = C.soft; c.fillText(clip(c, hero.tail, W - 2 * P), P, y)
-    y += story ? 76 : 56
-    const vs = story ? 104 : 84, lpx = story ? 26 : 22
-    const facts: Stat[] = [{ label: 'Weeks', value: String(m.weeks) }, ...(m.workouts ? [{ label: 'Workouts', value: String(m.workouts) }] : []), ...(m.records ? [{ label: m.records === 1 ? 'Record' : 'Records', value: String(m.records), gold: true }] : [])]
-    y += vs * 0.72
-    statRow(c, facts, P, y, W - 2 * P, vs, lpx)
-    y += lpx * 1.9 + (story ? 84 : 66)
-    if (momentChart(c, m.chart, y, foot - ln.height - (story ? 70 : 56), W, P, story, true)) { charted = true; return foot }
-    ln.draw(c, y + (story ? 30 : 20))
-    return y + (story ? 30 : 20) + ln.height
-  })
-  if (charted) ln.draw(c, ln.last(foot))
-}
-
-/** Artwork painted ahead of time for a card kind: the mascot lit up, left side dark for the words. Null when it can't load (offline). */
+/** Artwork painted ahead of time for each card: the mascot lit up, left side dark for the words. Null when it can't load (offline). */
 const artCache: Record<string, Promise<HTMLImageElement | null>> = {}
 const art = (src: string) => artCache[src] ??= new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src })
 
-/** The bull and the wordmark, without the date. */
-async function mark(c: X, x: number, y: number, s: number) {
-  const img = await logo()
-  c.drawImage(img, x - s * 0.06, y, s, s)
-  c.textBaseline = 'middle'; font(c, 600, Math.round(s * 0.46), NUM); c.fillStyle = C.gold
-  spaced(c, 'SETPOINT', x + s * 0.98, y + s * 0.56, 6)
+/** Letter-spaced text broken into lines that fit, at most `max` of them, the last cut short if it must be. */
+function spacedLines(c: X, text: string, maxW: number, gap: number, max = 2) {
+  const out: string[] = []
+  let cur = ''
+  for (const w of text.split(' ')) {
+    const t = cur ? cur + ' ' + w : w
+    if (!cur || spacedW(c, t, gap) <= maxW) cur = t
+    else { out.push(cur); cur = w }
+  }
+  if (cur) out.push(cur)
+  if (out.length > max) out.splice(max - 1, out.length, out.slice(max - 1).join(' '))
+  return out.map(l => clipSpaced(c, l, maxW, gap))
+}
+/** The size at which letter-spaced text fits on one line, or the floor. */
+function spacedFit(c: X, text: string, maxW: number, px: number, min: number, weight: number, gapK: number) {
+  for (let s = px; ; s -= 2) { font(c, weight, s, NUM); if (spacedW(c, text, s * gapK) <= maxW || s <= min) return s }
 }
 
 /**
- * A weight snapshot, said in two facts: how much, and in how many days. The words sit on black at the left;
- * the burning bull fills the right. Only the change is printed, never the weight.
+ * Every share card says one thing: one big number, what it is, and over how long. The words sit on black at
+ * the left; the card's own bull art fills the right and fades into it.
  */
-async function snapshotCard(c: X, m: MomentData, f: CardFormat) {
-  const [W, H] = SIZE[f], story = f === 'story', P = story ? 96 : 88, sn = m.snap!
-  const pic = await art('/cards/weight-' + f + '.webp')
+interface Hype { kicker?: string; trophy?: boolean; big: string; line: string; sub?: string }
+async function hype(c: X, f: CardFormat, kind: CardKind, artName: string, h: Hype) {
+  h = { ...h, kicker: h.kicker?.toUpperCase(), line: h.line.toUpperCase(), sub: h.sub?.toUpperCase() }
+  const [W, H] = SIZE[f], story = f === 'story', P = story ? 96 : 88
+  const pic = await art('/cards/' + artName + '-' + f + '.webp')
   if (pic) c.drawImage(pic, 0, 0, W, H)
-  else { ground(c, W, H); motifFor(c, W, H, 'snapshot', f) }
+  else { ground(c, W, H); motifFor(c, W, H, kind, f) }
   const fade = c.createLinearGradient(0, 0, W, 0)
   fade.addColorStop(0, 'rgba(13,13,12,1)'); fade.addColorStop(0.34, 'rgba(13,13,12,0.95)')
   fade.addColorStop(0.52, 'rgba(13,13,12,0.5)'); fade.addColorStop(0.7, 'rgba(13,13,12,0)')
   c.fillStyle = fade; c.fillRect(0, 0, W, H)
-
   await mark(c, P, story ? 120 : 92, story ? 104 : 92)
 
-  const n = Math.abs(Number(m.hero!.value.replace('−', '-').replace(/,/g, '')))
-  const num = n.toLocaleString('en-US', { maximumFractionDigits: 1 })
-  const word = (m.hero!.value.startsWith('+') ? 'GAINED' : 'LOST')
-  const maxW = W * 0.4
-  const big = fit(c, num, maxW, story ? 520 : 440, 160, 700, NUM)
-  const block = big * 0.74 + (story ? 150 : 130) + (story ? 130 : 110)
+  // Size everything first, so the block can be centred as a whole.
+  const col = W * 0.44 - P * 0.2
+  const kpx = story ? 46 : 40, kgap = kpx * 0.18
+  font(c, 700, kpx, NUM)
+  const tw = h.trophy ? kpx * 1.5 : 0
+  const kick = h.kicker ? clipSpaced(c, h.kicker, col - tw, kgap) : ''
+  const big = fit(c, h.big, W * 0.4, story ? 520 : 440, 150, 700, NUM)
+  const lpx = spacedFit(c, h.line, col, story ? 92 : 80, story ? 64 : 56, 700, 0.09)
+  font(c, 700, lpx, NUM); const lines = spacedLines(c, h.line, col, lpx * 0.09, 3)
+  const spx = story ? 58 : 50
+  font(c, 600, spx, NUM); const subs = h.sub ? spacedLines(c, h.sub, col, 6) : []
+  const kH = kick ? kpx * 0.72 + (story ? 56 : 46) : 0
+  const bigH = big * 0.74
+  const lineH = 18 + lpx * 0.72 + (lines.length - 1) * lpx
+  const barGap = story ? 46 : 40
+  const subH = subs.length ? 50 + spx * 0.72 + (subs.length - 1) * spx * 1.08 : 0
+  const block = kH + bigH + lineH + barGap + 6 + subH
   let y = Math.round((H - block) / 2 + (story ? 30 : 40))
-  // the number: hot gold, with a little glow
-  c.save(); c.textBaseline = 'alphabetic'; font(c, 700, big, NUM)
-  // a dark halo first, so the gold digits never melt into the gold bull behind them
+
+  c.textBaseline = 'alphabetic'
+  if (kick) {
+    const base = y + kpx * 0.72
+    if (h.trophy) trophy(c, P - 2, base - kpx * 1.04, kpx * 1.2, C.gold2)
+    font(c, 700, kpx, NUM); c.fillStyle = C.gold; spaced(c, kick, P + tw, base, kgap)
+    y += kH
+  }
+  // the number: hot gold, with a dark halo first so it never melts into the gold bull behind it
+  c.save(); font(c, 700, big, NUM)
   c.shadowColor = 'rgba(0,0,0,0.85)'; c.shadowBlur = 60; c.fillStyle = 'rgba(13,13,12,0.9)'
-  c.fillText(num, P - big * 0.03, y + big * 0.74)
-  const g = c.createLinearGradient(0, y, 0, y + big * 0.74)
+  c.fillText(h.big, P - big * 0.03, y + bigH)
+  const g = c.createLinearGradient(0, y, 0, y + bigH)
   g.addColorStop(0, '#ffe7a3'); g.addColorStop(1, C.gold)
   c.shadowColor = 'rgba(250,201,80,0.45)'; c.shadowBlur = 40
-  c.fillStyle = g; c.fillText(num, P - big * 0.03, y + big * 0.74)
+  c.fillStyle = g; c.fillText(h.big, P - big * 0.03, y + bigH)
   c.restore()
-  y += big * 0.74 + (story ? 84 : 72)
+  y += bigH + 18 + lpx * 0.72
   c.textBaseline = 'alphabetic'
-  font(c, 700, story ? 92 : 80, NUM); c.fillStyle = C.ink
-  spaced(c, m.unit.toUpperCase() + ' ' + word, P, y, 8)
-  y += story ? 46 : 40
+  font(c, 700, lpx, NUM); c.fillStyle = C.ink
+  lines.forEach((l, i) => spaced(c, l, P, y + i * lpx, lpx * 0.09))
+  y += (lines.length - 1) * lpx + barGap
   c.fillStyle = C.gold; c.fillRect(P, y, story ? 120 : 104, 6)
-  y += story ? 92 : 80
-  font(c, 600, story ? 58 : 50, NUM); c.fillStyle = C.soft
-  spaced(c, 'IN ' + sn.days + (sn.days === 1 ? ' DAY' : ' DAYS'), P, y, 6)
+  if (!subs.length) return
+  y += 6 + 50 + spx * 0.72
+  font(c, 600, spx, NUM); c.fillStyle = C.soft
+  subs.forEach((l, i) => spaced(c, l, P, y + i * spx * 1.08, 6))
+}
+
+/** A workout: how much it moved, and how long it took. */
+async function summary(c: X, d: CardData, f: CardFormat) {
+  const vol = d.volume > 0
+  await hype(c, f, 'summary', 'workout', {
+    kicker: d.title.toUpperCase(),
+    big: vol ? short(d.volume) : num(d.reps),
+    line: vol ? d.unit.toUpperCase() + ' MOVED' : 'REPS',
+    sub: d.minutes ? 'IN ' + dur(d.minutes) : d.sets + ' SETS',
+  })
+}
+
+function recordGain(r: LiftRecord) {
+  const g = r.kind === 'max' ? r.e1rm - r.prev : r.load - r.prev
+  return r.prev > 0 && g > 0 ? '+' + num(round(g, 1)) + ' ' + r.unit : ''
+}
+/** The biggest record of the day, as the set that did it. */
+async function records(c: X, d: CardData, f: CardFormat) {
+  const n = d.records.length
+  const r = d.records.reduce((a, b) => b.e1rm > a.e1rm ? b : a)
+  const gain = recordGain(r)
+  const sub = !gain ? 'Personal record' : r.kind === 'max' ? gain + ' est. max' : r.kind === 'heaviest' ? gain + ' PR' : gain + ' at ' + r.reps + ' reps'
+  await hype(c, f, 'records', 'records', {
+    kicker: n === 1 ? 'NEW RECORD' : n + ' NEW RECORDS', trophy: true,
+    big: r.load > 0 ? num(r.load) + (r.reps > 1 ? '×' + r.reps : '') : String(r.reps),
+    line: (r.load > 0 ? r.unit + ' ' : 'reps ') + r.name.toUpperCase(),
+    sub,
+  })
+}
+
+/** Partway through a plan: which week, and how it's going. */
+async function plan(c: X, d: CardData, f: CardFormat) {
+  const p = d.plan!
+  const left = p.weeks - p.week
+  const sub = p.change || p.status || (p.maintain ? '' : left ? left + (left === 1 ? ' week' : ' weeks') + ' to go' : 'Final week')
+  await hype(c, f, 'plan', 'plan', {
+    kicker: (p.maintain ? 'Maintenance' : p.headline).toUpperCase(),
+    big: String(p.week),
+    line: p.maintain ? (p.week === 1 ? 'WEEK MAINTAINING' : 'WEEKS MAINTAINING') : 'OF ' + p.weeks + ' WEEKS',
+    sub,
+  })
+}
+
+/** The start of a plan: day one, and where it's headed. */
+async function setpointCard(c: X, m: MomentData, f: CardFormat) {
+  await hype(c, f, 'setpoint', 'setpoint', { kicker: 'NEW SETPOINT', big: 'DAY 1', line: m.headline.toUpperCase(), sub: m.weeks + '-week plan' })
+}
+
+/** The finish of a plan: how far it moved you. */
+async function checkpointCard(c: X, m: MomentData, f: CardFormat) {
+  const h = m.hero!, kicker = m.reached ? 'GOAL REACHED' : 'CHECKPOINT', sub = 'In ' + m.weeks + (m.weeks === 1 ? ' week' : ' weeks')
+  if (h.lift) await hype(c, f, 'checkpoint', 'checkpoint', { kicker, big: h.value, line: h.unit + ' ON ' + h.lift.toUpperCase(), sub })
+  else if (h.unit !== 'weeks') await hype(c, f, 'checkpoint', 'checkpoint', { kicker, big: h.value.replace(/^[−+-]/, ''), line: h.unit + (h.value.startsWith('+') ? ' GAINED' : ' LOST'), sub })
+  else await hype(c, f, 'checkpoint', 'checkpoint', { kicker, big: String(m.weeks), line: 'WEEKS OF TRAINING', sub: m.workouts ? m.workouts + ' workouts' : undefined })
+}
+
+/** A weight snapshot, said in two facts: how much, and in how many days. Only the change is printed, never the weight. */
+async function snapshotCard(c: X, m: MomentData, f: CardFormat) {
+  const n = Math.abs(Number(m.hero!.value.replace('−', '-').replace(/,/g, '')))
+  const days = m.snap!.days
+  await hype(c, f, 'snapshot', 'weight', {
+    big: n.toLocaleString('en-US', { maximumFractionDigits: 1 }),
+    line: m.unit + (m.hero!.value.startsWith('+') ? ' GAINED' : ' LOST'),
+    sub: 'In ' + days + (days === 1 ? ' day' : ' days'),
+  })
 }
 
 /** Their own photo behind the numbers. Dark at the top and bottom so the text always reads. */
@@ -751,22 +512,21 @@ async function photo(c: X, d: CardData, f: CardFormat, img: CanvasImageSource & 
   c.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih)
   const top = c.createLinearGradient(0, 0, 0, H * 0.22); top.addColorStop(0, 'rgba(0,0,0,0.6)'); top.addColorStop(1, 'rgba(0,0,0,0)')
   c.fillStyle = top; c.fillRect(0, 0, W, H * 0.22)
-  const b0 = H * (story ? 0.48 : 0.36), bot = c.createLinearGradient(0, b0, 0, H); bot.addColorStop(0, 'rgba(0,0,0,0)'); bot.addColorStop(0.45, 'rgba(0,0,0,0.62)'); bot.addColorStop(1, 'rgba(0,0,0,0.9)')
+  const b0 = H * (story ? 0.52 : 0.42), bot = c.createLinearGradient(0, b0, 0, H); bot.addColorStop(0, 'rgba(0,0,0,0)'); bot.addColorStop(0.45, 'rgba(0,0,0,0.62)'); bot.addColorStop(1, 'rgba(0,0,0,0.9)')
   c.fillStyle = bot; c.fillRect(0, b0, W, H - b0)
-  await header(c, W, story ? 96 : 70, P, d, story ? 92 : 80, true)
+  await mark(c, P, story ? 96 : 70, story ? 92 : 80, true)
   const statsY = H - (story ? 190 : 126)
-  statRow(c, stats(d), P, statsY, W - 2 * P, story ? 100 : 84, story ? 26 : 22)
+  statRow(c, two(d), P, statsY, W * 0.7, story ? 110 : 92, story ? 26 : 22)
   const t = wrapTitle(c, d.title.toUpperCase(), W - 2 * P, story ? 140 : 116, 72)
   const lastBase = statsY - (story ? 150 : 124)
   font(c, 700, t.size, NUM); c.fillStyle = C.ink; c.textBaseline = 'alphabetic'
   t.lines.forEach((l, i) => c.fillText(l, P, lastBase - (t.lines.length - 1 - i) * t.size * 0.92))
+  const n = d.records.length
+  if (!n) return
   const kickY = lastBase - (t.lines.length - 1) * t.size * 0.92 - t.size * 0.78 - (story ? 36 : 30)
   font(c, 600, story ? 32 : 28); c.fillStyle = C.gold
-  const n = d.records.length
-  if (n) {
-    trophy(c, P - 2, kickY - (story ? 34 : 29), story ? 42 : 36)
-    spaced(c, (n + (n === 1 ? ' new record' : ' new records')).toUpperCase(), P + (story ? 54 : 46), kickY, 3)
-  } else spaced(c, clipSpaced(c, kicker(d).toUpperCase(), W - 2 * P, 3), P, kickY, 3)
+  trophy(c, P - 2, kickY - (story ? 34 : 29), story ? 42 : 36)
+  spaced(c, (n + (n === 1 ? ' new record' : ' new records')).toUpperCase(), P + (story ? 54 : 46), kickY, 3)
 }
 
 const STICKER: [number, number] = [1080, 560]
@@ -782,12 +542,12 @@ async function sticker(c: X, d: CardData) {
   motif(c, W - 64 - HORN_TIP[0] * 0.56, 34 - HORN_TIP[1] * 0.56, 560, 0.9)
   c.restore()
   rr(c, line / 2, line / 2, W - line, H - line, R); c.strokeStyle = C.gold; c.lineWidth = line; c.stroke()
-  await header(c, W, 44, P, d, 96)
+  await mark(c, P, 44, 96)
   const t = d.title.toUpperCase()
   fit(c, t, W - 2 * P, 118, 64, 700, NUM)
   c.fillStyle = C.ink; c.textBaseline = 'alphabetic'
   c.fillText(clip(c, t, W - 2 * P), P, 272)
-  statRow(c, stats(d), P, H - 112, W - 2 * P, 96, 24)
+  statRow(c, two(d), P, H - 112, W * 0.62, 104, 24)
 }
 
 export function canvasFor(kind: CardKind, f: CardFormat) {
