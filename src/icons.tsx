@@ -38,5 +38,6 @@ export const ISwap = S(<path d="M7 4.5L3.5 8 7 11.5M3.5 8h13M17 12.5l3.5 3.5-3.5
 export const IStar = S(<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" />)
 export const IWarn = S(<><path d="M12 4l9 16H3z" /><path d="M12 10v4.5M12 17.5v.5" /></>)
 export const IFlame = S(<path d="M12 3c.6 3 4.8 5.2 4.8 10a4.8 4.8 0 0 1-9.6 0c0-2.3 1.1-3.8 2.3-4.8.3 1.7 1.1 2.7 2.2 3C10.8 9.1 11 6 12 3z" />)
+export const IDrop = S(<path d="M12 3.5c3 4 6 7.2 6 10.6a6 6 0 0 1-12 0C6 10.7 9 7.5 12 3.5z" />)
 export const ISend = S(<path d="M4 12l16-8-6 16-2.5-6.5z" />)
 void h

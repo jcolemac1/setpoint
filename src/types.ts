@@ -95,6 +95,8 @@ export interface DayDoc {
   readiness?: Readiness
   flex?: boolean
   steps?: number
+  /** Water drunk, in ml. */
+  water?: number
 }
 
 export interface PlanExercise {
@@ -198,7 +200,9 @@ export interface Profile {
   planUpdate?: string
   created: number
   volume?: Record<string, [number, number]>
-  share?: { on: boolean; weight: boolean; food: boolean }
+  share?: { on: boolean; weight: boolean; food: boolean; wins?: boolean }
+  /** Daily water goal in ml. It counts as a daily win from `since`, unless `win` is false. */
+  water?: { target: number; since: string; win?: boolean }
   readiness?: boolean
   lastPhoto?: string
   starter?: string

@@ -208,3 +208,24 @@ test('day counter runs from 1 on the start day to the last day', () => {
   assert.deepEqual(W.planDayNumber(wplan, '2026-12-08'), { n: 16, of: 119 })
   assert.equal(W.planDayNumber(wplan, '2026-11-22'), null)
 })
+
+test('water becomes a win only from the day it was set up, and history keeps its old count', () => {
+  const water = { target: 2500, since: '2026-12-09' }
+  const before = W.winsFor('2026-12-08', wday('2026-12-08', { cal: 1700, p: 230, w: 250 }), wplan, { water })
+  assert.ok(!before.some(w => w.key === 'water'))
+  const d = { ...wday('2026-12-09', { cal: 1700 }), water: 2400 }
+  const on = W.winsFor('2026-12-09', d, wplan, { water })
+  const w = on.find(x => x.key === 'water')
+  assert.equal(w.done, true, '2.4 of 2.5 L is within 5%')
+  assert.equal(w.detail, '2.4 of 2.5 L')
+  assert.ok(!W.winsFor('2026-12-09', d, wplan, { water: { ...water, win: false } }).some(x => x.key === 'water'))
+})
+
+test('milestones: round streaks once today counts, and landmark plan days', () => {
+  assert.deepEqual(W.milestoneOf({ current: 30, best: 30, todayCounts: true }, { n: 12, of: 119 }), { what: 'streak', n: 30 })
+  assert.equal(W.milestoneOf({ current: 30, best: 30, todayCounts: false }, { n: 12, of: 119 }), null)
+  assert.deepEqual(W.milestoneOf({ current: 3, best: 9, todayCounts: true }, { n: 66, of: 119 }), { what: 'day', n: 66, of: 119 })
+  assert.deepEqual(W.milestoneOf({ current: 3, best: 9, todayCounts: false }, { n: 119, of: 119 }), { what: 'day', n: 119, of: 119 })
+  assert.equal(W.waterGoal(52.8), 2500)
+  assert.equal(W.waterGoal(112), 4000)
+})

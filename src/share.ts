@@ -1,9 +1,10 @@
 import type { Workout } from './types'
-import { S, emit, history, hooks, today, unit } from './store'
+import { S, dayListeners, emit, history, today, unit } from './store'
 import { goalStatus, totals, avgSeries } from './stats'
 import { liftPace, scoreHistory, weightPace } from './insights'
 import { convert } from './units'
 import { addDays, round, safeLocal, saveLocal, uid } from './util'
+import { counts, streakOf, winsFor } from './wins'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any
@@ -15,6 +16,8 @@ export interface ShareDoc {
   sessions: { id: string; day: string; title: string; lines: string[]; notes?: string }[]
   weight?: { d: string; v: number }[]
   food?: { day: string; calories: number; protein: number }[]
+  /** Daily wins as done-or-not only, never the numbers behind them. */
+  wins?: { day: string; done: number; of: number; counts: boolean; items: { label: string; done: boolean }[]; streak: number; best: number; days: { d: string; c: boolean }[] }
 }
 export interface Comment { id: string; to: string; sid: string; day: string; text: string; at: number; by: string; from: string }
 
@@ -32,8 +35,16 @@ export function buildShare(): ShareDoc | null {
   const sessions = history().filter(h => h.day >= addDays(t, -42)).slice(0, 40).map(h => ({ id: h.w.id, day: h.day, title: h.w.title, lines: setText(h.w), notes: h.w.notes }))
   const doc: ShareDoc = { kind: 'share', uid: me, name: p.name, updated: Date.now(), unit: u, plan: plan?.name, goals, scores: scoreHistory(8), sessions }
   if (opt.weight) doc.weight = avgSeries(u).filter(x => x.d >= addDays(t, -84)).map(x => ({ d: x.d, v: x.v }))
+  if (opt.wins) doc.wins = winsSummary(t)
   if (opt.food) doc.food = [...S.days.values()].filter(d => d.foodDone && d.day >= addDays(t, -14)).sort((a, b) => a.day < b.day ? -1 : 1).map(d => ({ day: d.day, calories: Math.round(totals(d).calories), protein: Math.round(totals(d).protein) }))
   return doc
+}
+
+function winsSummary(t: string): ShareDoc['wins'] {
+  const opts = { water: S.profile?.water }
+  const ws = winsFor(t, S.days.get(t), S.plan, opts), st = streakOf(S.days, S.plan, t, opts)
+  const days = Array.from({ length: 13 }, (_, i) => addDays(t, i - 13)).map(d => ({ d, c: counts(winsFor(d, S.days.get(d), S.plan, opts)) }))
+  return { day: t, done: ws.filter(w => w.done).length, of: ws.length, counts: st.todayCounts, items: ws.map(w => ({ label: w.label, done: w.done })), streak: st.current, best: st.best, days }
 }
 
 export async function publishShare(force = false) {
@@ -54,7 +65,7 @@ export function scheduleShare() {
   clearTimeout(timer)
   timer = setTimeout(() => { publishShare().catch(() => { /* retried on the next change */ }) }, 15000)
 }
-hooks.dayChanged = scheduleShare
+dayListeners.push(scheduleShare)
 
 export async function stopSharing() {
   const db = S.rt?.db, me = S.rt?.uid

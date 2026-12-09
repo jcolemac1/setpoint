@@ -9,9 +9,10 @@ import { beginPlanned, levelText } from './Readiness'
 import { adjustWorkout } from '../insights'
 import { buildFromPlan } from '../session'
 import { CloseMacrosSheet } from './Nutrition'
-import { CommentsCard } from './Share'
+import { CommentsCard, PartnersCard } from './Share'
 import { DueCard } from './Due'
-import { WinsCard } from './Wins'
+import { WhyLine, WinsCard } from './Wins'
+import { WaterCard } from './Water'
 import { PlanCard } from './Plans'
 import { shell } from '../shell'
 import { askCoach, dailyNote } from '../coach'
@@ -70,6 +71,7 @@ export function Today({ day, setDay, go, openLog }: { day: string; setDay: (d: s
       })}
       {pd.exercises.length > 3 && <p class="tiny" style="margin-top:4px">+ {pd.exercises.slice(3).map(e => e.name).join(', ')}</p>}
       {d.readiness && day === today() && (() => { const n = adjustWorkout(buildFromPlan(pd), d.readiness!).changes.length; return n ? <p class="small" style="margin-top:8px;color:var(--gold2)">Readiness is {({ green: 'good', yellow: 'so-so', red: 'low' } as const)[d.readiness!.level]} today: {n} {n === 1 ? 'change' : 'changes'} will apply when you start.</p> : null })()}
+      {day === today() && <WhyLine names={pd.exercises.map(e => e.name)} />}
       <div class="row" style="margin-top:14px">
         {active ? <button class="btn primary grow" onClick={() => startWorkout(active)}><IPlay size={18} />Resume workout</button>
           : day === today() ? <button class="btn primary grow" onClick={() => beginPlanned(pd)}><IPlay size={18} />Start {pd.title}</button>
@@ -109,11 +111,13 @@ export function Today({ day, setDay, go, openLog }: { day: string; setDay: (d: s
     {shell.banner?.()}
     <CommentsCard />
     <WinsCard day={day} />
+    {day === today() && <PartnersCard />}
     {day === today() && <PlanCard />}
     {day === today() && <DueCard go={go} />}
     {training}
     {cardio}
     {food}
+    <WaterCard day={day} />
     <StepsCard day={day} />
     <BodyCard day={day} />
     <CoachCard day={day} />

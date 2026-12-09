@@ -1,11 +1,13 @@
 import { h } from 'preact'
 import { useMemo } from 'preact/hooks'
-import { S, today } from '../store'
+import { S, emit, today, unit } from '../store'
 import { phaseFor } from '../plan'
-import { counts, needed, planDayNumber, streakOf, winsFor } from '../wins'
+import { counts, milestoneOf, needed, planDayNumber, streakOf, winsFor } from '../wins'
+import { streakData } from '../cards'
+import { whyFor } from '../why'
 import { WEEKDAYS, weekdayOf } from '../util'
 import { Bar } from './kit'
-import { ICheck, IFlame } from '../icons'
+import { ICheck, IFlame, IShare, ITrophy } from '../icons'
 
 /** A ring that fills one segment per win. */
 function Ring({ done, of }: { done: number; of: number }) {
@@ -21,22 +23,31 @@ function Ring({ done, of }: { done: number; of: number }) {
 /** Today's wins, where you are in the plan, and the streak. Past days show just that day's wins. */
 export function WinsCard({ day }: { day: string }) {
   const t = today(), isToday = day === t
-  const ws = winsFor(day, S.days.get(day), S.plan)
-  const st = useMemo(() => streakOf(S.days, S.plan, t), [S.version])
+  const opts = { water: S.profile?.water }
+  const ws = winsFor(day, S.days.get(day), S.plan, opts)
+  const st = useMemo(() => streakOf(S.days, S.plan, t, opts), [S.version])
   const pn = planDayNumber(S.plan, day)
   const phase = pn ? phaseFor(S.plan, day)?.title : undefined
   if (day > t) return null
   const done = ws.filter(w => w.done).length, need = needed(ws), left = need - done
+  const mile = isToday ? milestoneOf(st, planDayNumber(S.plan, t)) : null
+  const best = (n: number) => n >= 7 && n >= st.best
+  const share = (m: { what: 'streak' | 'day'; n: number; of?: number }) => { S.moment = streakData({ ...m, best: m.what === 'streak' && best(m.n) }, S.plan, t, unit()); emit() }
   const status = isToday
     ? (done === ws.length ? 'Perfect day.' : st.todayCounts ? 'Today counts. ' + (ws.length - done) + ' more for a perfect day.' : left + ' more ' + (left === 1 ? 'win' : 'wins') + ' and today counts.')
     : counts(ws) ? (done === ws.length ? 'Perfect day.' : 'This day counted.') : 'This day didn’t count. Filling in the log still can.'
   return <section class={'card wins' + (done === ws.length ? ' hero' : '')} aria-label="Daily wins">
+    {mile && <div class="mile">
+      <IFlame size={20} /><b class="grow">{mile.what === 'streak' ? mile.n + ' days in a row' : mile.n === mile.of ? 'Last day of your plan' : 'Day ' + mile.n + ' of your plan'}</b>
+      <button class="btn slim primary" onClick={() => share(mile)}><IShare size={16} />Share</button>
+    </div>}
     <div class="wins-top">
       <Ring done={done} of={ws.length} />
       <div class="grow">
         {pn && <p class="kicker">Day {pn.n} of {pn.of}{phase ? ' · ' + phase : ''}</p>}
         {pn && <Bar value={pn.n} max={pn.of} label={'Day ' + pn.n + ' of ' + pn.of} />}
-        {isToday && <p class="streak"><IFlame size={18} /><b>{st.current}</b>{st.current === 1 ? ' day' : ' days'} in a row{st.best > st.current ? <span class="tiny"> · best {st.best}</span> : null}</p>}
+        {isToday && <p class="streak"><IFlame size={18} /><b>{st.current}</b>{st.current === 1 ? ' day' : ' days'} in a row{st.best > st.current ? <span class="tiny"> · best {st.best}</span> : null}
+          {st.current >= 2 && !mile && <button class="iconbtn sm" aria-label="Share your streak" onClick={() => share({ what: 'streak', n: st.current })}><IShare size={16} /></button>}</p>}
         <p class="small muted">{status}</p>
       </div>
     </div>
@@ -47,4 +58,11 @@ export function WinsCard({ day }: { day: string }) {
       ? 'You used this week’s missed day. Your next one is forgiven from ' + WEEKDAYS[weekdayOf(st.graceBack)] + '.'
       : 'Miss one day in a week and your streak holds. Missing a single day doesn’t undo a habit.'}</p>}
   </section>
+}
+
+/** What today's session is for, in real numbers. */
+export function WhyLine({ names }: { names: string[] }) {
+  const text = useMemo(() => whyFor(names), [S.version, names.join('|')])
+  if (!text) return null
+  return <p class="why"><ITrophy size={18} /><span>{text}</span></p>
 }

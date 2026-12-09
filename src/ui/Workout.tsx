@@ -14,6 +14,7 @@ import { ShareCards } from './ShareCards'
 import { reviewH } from '../stats'
 import { Dialog, Sheet, Spinner, useAsync } from './kit'
 import { ICheck, IDown, IInfo, IMore, INote, IPlus, ISpark, ISwap, ITrash, ITrophy, IX } from '../icons'
+import { WhyLine } from './Wins'
 
 /* ---------- sound and screen helpers (best effort inside the sandbox) ---------- */
 let audio: AudioContext | null = null
@@ -150,6 +151,7 @@ export function WorkoutScreen({ onClose }: { onClose: () => void }) {
       <button class={'btn slim' + (doneSets ? ' primary' : '')} disabled={!doneSets} onClick={() => setFinish(true)}>Finish</button>
     </div>
     <div class="scroll" ref={scroller}><div class="inner">
+      {!doneSets && <WhyLine names={w.groups.map(g => g.name)} />}
       {w.groups.map((g, i) => {
         const past = prevs[i]
         const pastByType = (t: SetType, k: number) => {

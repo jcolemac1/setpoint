@@ -15,7 +15,7 @@ import { BULL_DETAILS, BULL_SILHOUETTE, HORN_TIP } from './bull'
 import { addDays, dayDiff, fullDate, round, shortDate } from './util'
 import { rangeText, signed, spanText, type Snapshot } from './snapshot'
 
-export type CardKind = 'summary' | 'records' | 'plan' | 'photo' | 'sticker' | 'setpoint' | 'checkpoint' | 'snapshot'
+export type CardKind = 'summary' | 'records' | 'plan' | 'photo' | 'sticker' | 'setpoint' | 'checkpoint' | 'snapshot' | 'streak'
 export type CardFormat = 'story' | 'post'
 export const SIZE: Record<CardFormat, [number, number]> = { story: [1080, 1920], post: [1080, 1350] }
 
@@ -101,7 +101,7 @@ function chartOf(m: Model, end: string): CardChart {
 /* ---------------- the start and the finish of a plan: setpoint and checkpoint ---------------- */
 
 export interface MomentData {
-  kind: 'setpoint' | 'checkpoint' | 'snapshot'
+  kind: 'setpoint' | 'checkpoint' | 'snapshot' | 'streak'
   title: string; day: string; unit: Unit
   headline: string; start: string; end: string; weeks: number
   pace?: string; part?: string; first?: string
@@ -111,6 +111,8 @@ export interface MomentData {
   reached?: boolean; workouts?: number; records?: number
   /** A weight snapshot's path, as change from its start by day. Never the weight itself. */
   snap?: { pts: { x: number; v: number }[]; days: number; perWeek?: number; count: number; declared: boolean; workouts: number; cardioMin: number }
+  /** A streak (days in a row) or a landmark day of the plan. */
+  mile?: { what: 'streak' | 'day'; n: number; of?: number; best?: boolean }
 }
 
 /** A new plan, shared as the setpoint: what, how long, and what on track looks like. */
@@ -168,9 +170,10 @@ export function kindsFor(d: CardData): CardKind[] {
   return ['summary', ...(d.records.length ? ['records' as const] : []), ...(d.plan ? ['plan' as const] : []), 'photo', 'sticker']
 }
 
-export const KIND_NAME: Record<CardKind, string> = { summary: 'Summary', records: 'Records', plan: 'Plan', photo: 'Your photo', sticker: 'Sticker', setpoint: 'Setpoint', checkpoint: 'Checkpoint', snapshot: 'Snapshot' }
+export const KIND_NAME: Record<CardKind, string> = { summary: 'Summary', records: 'Records', plan: 'Plan', photo: 'Your photo', sticker: 'Sticker', setpoint: 'Setpoint', checkpoint: 'Checkpoint', snapshot: 'Snapshot', streak: 'Streak' }
 
 export function momentAlt(m: MomentData) {
+  if (m.kind === 'streak') return m.mile!.what === 'streak' ? m.mile!.n + ' days in a row on Setpoint' + (m.mile!.best ? ', a best streak' : '') : 'Day ' + m.mile!.n + ' of ' + m.mile!.of + ': ' + m.headline
   if (m.kind === 'snapshot') return 'Weight snapshot: ' + m.hero!.value + ' ' + m.unit + ' ' + m.hero!.tail + ', ' + rangeText(m.start, m.end)
   return m.kind === 'setpoint' ? 'New setpoint: ' + m.headline + ', ' + m.weeks + ' weeks to ' + fullDate(m.end)
     : 'Checkpoint: ' + m.headline + (m.hero ? ', ' + m.hero.value + ' ' + m.hero.unit + ' ' + m.hero.tail : '') + (m.reached ? ', goal reached' : '')
@@ -504,6 +507,22 @@ async function snapshotCard(c: X, m: MomentData, f: CardFormat) {
   })
 }
 
+/** A streak, or a landmark day of the plan, for sharing. Just the count: nothing from the log itself. */
+export function streakData(mile: NonNullable<MomentData['mile']>, plan: Plan | null | undefined, day: string, u: Unit): MomentData {
+  const headline = plan?.studio?.headline || plan?.name || 'Setpoint'
+  return {
+    kind: 'streak', title: mile.what === 'streak' ? mile.n + '-day streak' : 'Day ' + mile.n, day, unit: u, headline,
+    start: plan?.start ?? day, end: plan?.end ?? day, weeks: plan ? Math.max(1, Math.round(dayDiff(plan.end, plan.start) / 7)) : 0, mile,
+  }
+}
+
+/** Days in a row, or day N of the plan, over a ring of fire. */
+async function streakCard(c: X, m: MomentData, f: CardFormat) {
+  const k = m.mile!
+  if (k.what === 'streak') await hype(c, f, 'streak', 'streak', { kicker: 'Streak', big: String(k.n), line: k.n === 1 ? 'day in a row' : 'days in a row', sub: k.best ? 'Best streak yet' : undefined })
+  else await hype(c, f, 'streak', 'streak', { kicker: m.headline, big: 'DAY ' + k.n, line: k.n === k.of ? 'Plan complete' : 'of ' + k.of, sub: k.of && k.n < k.of ? (k.of - k.n) + (k.of - k.n === 1 ? ' day to go' : ' days to go') : undefined })
+}
+
 /** Their own photo behind the numbers. Dark at the top and bottom so the text always reads. */
 async function photo(c: X, d: CardData, f: CardFormat, img: CanvasImageSource & { width: number; height: number }) {
   const [W, H] = SIZE[f], story = f === 'story', P = 80
@@ -564,6 +583,7 @@ export async function drawCard(kind: CardKind, f: CardFormat, data: CardData | M
   if (kind === 'setpoint') await setpointCard(c, data as MomentData, f)
   else if (kind === 'checkpoint') await checkpointCard(c, data as MomentData, f)
   else if (kind === 'snapshot') await snapshotCard(c, data as MomentData, f)
+  else if (kind === 'streak') await streakCard(c, data as MomentData, f)
   else if (kind === 'summary') await summary(c, d, f)
   else if (kind === 'records') await records(c, d, f)
   else if (kind === 'plan') await plan(c, d, f)

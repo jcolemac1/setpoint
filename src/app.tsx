@@ -150,8 +150,9 @@ export function connect(rt: NonNullable<typeof S.rt>) {
 function MomentSheet() {
   const m = S.moment!
   const close = () => { S.moment = null; emit() }
-  return <Sheet title={m.kind === 'setpoint' ? 'Setpoint locked in' : m.kind === 'snapshot' ? 'Share your progress' : 'Checkpoint reached'} onClose={close} footer={<button class="btn" onClick={close}>Done</button>}>
-    <p class="small muted" style="margin-bottom:12px">{m.kind === 'snapshot' ? 'Only the change goes on the card, never your weight.' : m.kind === 'setpoint'
+  const mile = m.mile
+  return <Sheet title={m.kind === 'streak' && mile ? (mile.what === 'streak' ? mile.n + (mile.n === 1 ? ' day' : ' days') + ' in a row' : 'Day ' + mile.n + ' of ' + mile.of) : m.kind === 'setpoint' ? 'Setpoint locked in' : m.kind === 'snapshot' ? 'Share your progress' : 'Checkpoint reached'} onClose={close} footer={<button class="btn" onClick={close}>Done</button>}>
+    <p class="small muted" style="margin-bottom:12px">{m.kind === 'streak' ? 'Only the count goes on the card. Nothing from your log.' : m.kind === 'snapshot' ? 'Only the change goes on the card, never your weight.' : m.kind === 'setpoint'
       ? 'Week 1 starts ' + (m.start === today() ? 'today' : longDate(m.start)) + '. Share where you’re starting from, so the checkpoint means more.'
       : 'Banked. Hold here for a few weeks so it sticks, then set your next setpoint.'}</p>
     <ShareCards moment={m} />

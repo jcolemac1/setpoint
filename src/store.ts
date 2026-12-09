@@ -143,6 +143,7 @@ export function updateDay(day: string, fn: (d: DayDoc) => DayDoc | void) {
   next.kind = 'day'; next.day = day
   S.days.set(day, next); emit()
   hooks.dayChanged?.()
+  for (const f of dayListeners) f()
   return write('d-' + day, next)
 }
 export function saveProfile(p: Profile) { S.profile = p; emit(); return write('profile', p) }
@@ -153,6 +154,8 @@ export function saveNutri(n: NutriCheck) { S.nutri.set(n.day, n); emit(); return
 
 /** Runs after any day changes (set by the share module, so the store doesn't import it). */
 export const hooks: { dayChanged?: () => void; newPlan?: () => void } = {}
+/** Called after any day is changed, for things that mirror the log elsewhere (shared summary, reminder status). */
+export const dayListeners: (() => void)[] = []
 
 let activeTimer: ReturnType<typeof setTimeout> | undefined
 export function setActive(w: Workout | null, immediate = false) {
