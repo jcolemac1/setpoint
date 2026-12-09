@@ -8,6 +8,8 @@ import { Dialog, Field, Logo, Spinner, useAsync } from '../ui/kit'
 import { peers, refreshComments } from '../share'
 import { ImportBackupCard } from '../ui/ImportBackup'
 import { IShare, IUser, IX } from '../icons'
+import { RemindersCard } from './Reminders'
+import { startPushStatus } from '../push'
 import { account, auth, db, downloads, membership, people, sample, type Members, type Person } from './platform'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -193,15 +195,19 @@ async function gate(u: typeof auth.currentUser) {
   members = r.m
   if (S.rt?.uid === u.uid) return
   const email = (u.email || '').toLowerCase()
+  waitReady().then(startPushStatus)
   connect({
     db, sample, downloads, uid: u.uid, owner: r.m.owner === email, me: { name: u.displayName || email.split('@')[0] },
     user: { id: async () => u.uid, isOwner: async () => r.m.owner === email, me: async () => ({ id: u.uid, name: u.displayName || email.split('@')[0] }) },
   })
 }
 
+/** Resolves once the log has loaded (or after two minutes, whichever comes first). */
+const waitReady = () => new Promise<void>(res => { const t0 = Date.now(); const i = setInterval(() => { if (S.status === 'ready' || Date.now() - t0 > 120000) { clearInterval(i); res() } }, 1000) })
+
 shell.web = true
 shell.auth = () => <AuthScreen />
-shell.you = () => <AccountCard />
+shell.you = () => <><AccountCard /><RemindersCard /></>
 shell.banner = () => <><JoinCard /><InstallHint /></>
 peers.list = async () => (await people.list()).map(p => p.uid)
 shell.welcome = () => <><JoinCard /><ImportBackupCard welcome /></>

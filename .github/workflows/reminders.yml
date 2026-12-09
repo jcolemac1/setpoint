@@ -1,0 +1,13 @@
+name: Reminders
+# Asks the app to send any reminders that are due. The endpoint only sends what's due and not yet sent today,
+# so an extra or late run does no harm. GitHub may start scheduled runs a few minutes late.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -sS -X POST --max-time 90 "https://setpoint-olive.vercel.app/api/push?do=tick" || true
