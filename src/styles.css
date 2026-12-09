@@ -375,3 +375,21 @@ ul.tight li{margin-bottom:3px}
 .banner>span{flex:1}
 .banner .btn{flex:none;align-self:center;background:transparent;border-color:#6b4a2c;color:#f3d2b8}
 .banner .why{opacity:.7;font-size:12px}
+/* daily wins */
+.wins-top{display:flex;gap:14px;align-items:center}
+.ring{flex:none}
+.ring circle.off{stroke:var(--line)}
+.ring circle.on{stroke:var(--gold)}
+.ring.full circle.on{stroke:var(--gold2);filter:drop-shadow(0 0 5px rgba(250,201,80,.45))}
+.ring text{font:700 25px var(--num);fill:var(--ink)}
+.ring text .of{font-size:15px;fill:var(--mute)}
+.wins .kicker{font:600 12px var(--txt);letter-spacing:.07em;text-transform:uppercase;color:var(--gold2);margin-bottom:6px}
+.wins .bar{margin-bottom:8px}
+.streak{display:flex;align-items:center;gap:5px;font-size:15px;color:var(--soft);margin-bottom:2px}
+.streak .ic{color:var(--gold)}
+.streak b{font:700 21px var(--num);color:var(--ink)}
+.win-list{list-style:none;margin:12px 0 0;padding:0}
+.win-list li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line2);font-size:15px;color:var(--soft)}
+.win-list .tick{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;flex:none}
+.win-list li.done{color:var(--ink)}
+.win-list li.done .tick{background:var(--gold);border-color:var(--gold);color:var(--goldink)}

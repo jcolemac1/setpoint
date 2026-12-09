@@ -11,6 +11,7 @@ import { buildFromPlan } from '../session'
 import { CloseMacrosSheet } from './Nutrition'
 import { CommentsCard } from './Share'
 import { DueCard } from './Due'
+import { WinsCard } from './Wins'
 import { PlanCard } from './Plans'
 import { shell } from '../shell'
 import { askCoach, dailyNote } from '../coach'
@@ -107,6 +108,7 @@ export function Today({ day, setDay, go, openLog }: { day: string; setDay: (d: s
     {S.planUpdate && S.rt?.owner && S.profile?.planUpdate !== S.planUpdate.version && <PlanUpdateCard />}
     {shell.banner?.()}
     <CommentsCard />
+    <WinsCard day={day} />
     {day === today() && <PlanCard />}
     {day === today() && <DueCard go={go} />}
     {training}

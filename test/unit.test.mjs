@@ -138,3 +138,73 @@ test('records: best estimated max, else heaviest weight, else a rep record', () 
   // the text form is unchanged for the coach and the workout summary
   assert.deepEqual(G.findPRs(today, '2026-11-27', past, 'lb'), ['Bench press: best estimated max, 245 lb (210 lb × 5)', 'Squat: heaviest weight, 310 lb × 1', 'Row: rep record, 150 lb × 6'])
 })
+
+// ---------------- daily wins and the forgiving streak ----------------
+const rw = await build({ stdin: { contents: "export * from './src/wins'", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', write: false, define: { __WEB__: 'false' } })
+const wfile = join(mkdtempSync(join(tmpdir(), 'sp-')), 'wins.mjs')
+writeFileSync(wfile, rw.outputFiles[0].text)
+const W = await import(pathToFileURL(wfile).href)
+
+// Mon 2026-11-23 to Sun 2027-03-21. Lifting Mon/Tue/Thu/Fri/Sat, cardio Wed 30 min, 1,750 kcal / 225 g protein.
+const wplan = {
+  start: '2026-11-23', end: '2027-03-21', unit: 'lb',
+  days: [0, 1, 3, 4, 5].map(weekday => ({ weekday, title: 'Day ' + weekday, exercises: [] })),
+  cardio: { slots: [{ weekday: 2, activity: 'Run', mode: 'Run', brief: '' }], weeks: [{ start: '2026-11-23', minutes: [30], focus: '', repeat: true }] },
+  phases: [{ start: '2026-11-23', title: 'Cut', targets: { calories: 1750, protein: 225, carbs: 100, fat: 50 } }],
+}
+const meal = (cal, p) => ({ id: 'm', name: 'x', items: [{ calories: cal, protein: p, carbs: 0, fat: 0 }], calories: cal, protein: p, carbs: 0, fat: 0 })
+const wday = (day, o = {}) => ({ kind: 'day', day, meals: o.cal ? [meal(o.cal, o.p ?? 0)] : [], cardio: o.mins ? [{ activity: 'Run', seconds: o.mins * 60 }] : [], workouts: o.lift ? [{ id: 'w' }] : [], checkin: o.w ? { weight: o.w, unit: 'lb' } : undefined })
+const good = day => wday(day, { lift: true, cal: 1700, p: 230, w: 250, mins: 30 })
+
+test('a lifting day asks for training, calories, protein and a weigh-in; a cardio day asks for cardio instead of lifting', () => {
+  const mon = W.winsFor('2026-11-30', wday('2026-11-30', { lift: true, cal: 1700, p: 200, w: 248 }), wplan)
+  assert.deepEqual(mon.map(w => w.key), ['train', 'calories', 'protein', 'weigh'])
+  assert.deepEqual(mon.map(w => w.done), [true, true, false, true])
+  assert.ok(W.counts(mon), '3 of 4 counts')
+  const wed = W.winsFor('2026-12-02', wday('2026-12-02', { mins: 20 }), wplan)
+  assert.deepEqual(wed.map(w => w.key), ['cardio', 'calories', 'protein', 'weigh'])
+  assert.equal(wed[0].done, false, '20 of 30 min is not done')
+  assert.equal(wed[0].detail, '20 of 30 min')
+})
+
+test('eating far under or over the target is not a calorie win', () => {
+  const day = '2026-12-03'
+  const cal = c => W.winsFor(day, wday(day, { cal: c }), wplan).find(w => w.key === 'calories').done
+  assert.equal(cal(800), false)
+  assert.equal(cal(1500), true)
+  assert.equal(cal(1830), true)
+  assert.equal(cal(1900), false)
+})
+
+test('outside the plan only logging and weighing in count, plus any training done', () => {
+  const ws = W.winsFor('2026-11-10', wday('2026-11-10', { lift: true }), wplan)
+  assert.deepEqual(ws.map(w => w.key), ['train', 'food', 'weigh'])
+})
+
+test('one missed day in a week keeps the streak; a second one ends it; today never breaks it', () => {
+  const days = new Map()
+  const add = d => days.set(d.day, d)
+  // Nov 23 – Dec 7 all good except Dec 1 (one miss).
+  for (let i = 0; i < 15; i++) { const d = new Date(Date.UTC(2026, 10, 23 + i)).toISOString().slice(0, 10); if (d !== '2026-12-01') add(good(d)) }
+  let s = W.streakOf(days, wplan, '2026-12-07')
+  assert.equal(s.current, 14, 'the miss is forgiven and not counted; today counts')
+  assert.equal(s.graceBack, '2026-12-08', 'grace returns a week after the miss')
+  s = W.streakOf(days, wplan, '2026-12-08')
+  assert.equal(s.current, 14, 'an unfinished today adds nothing and breaks nothing')
+  assert.equal(s.todayCounts, false)
+  add(good('2026-12-08'))
+  s = W.streakOf(days, wplan, '2026-12-08')
+  assert.equal(s.current, 15)
+  assert.equal(s.graceBack, undefined, 'a week has passed since the miss')
+  // A second miss within 7 days of Dec 1 ends the run there.
+  days.delete('2026-12-05')
+  s = W.streakOf(days, wplan, '2026-12-09')
+  assert.equal(s.current, 3, 'Dec 6, 7, 8 only')
+  assert.equal(s.best, 11, 'Nov 23 – Dec 4 without Dec 1')
+})
+
+test('day counter runs from 1 on the start day to the last day', () => {
+  assert.deepEqual(W.planDayNumber(wplan, '2026-11-23'), { n: 1, of: 119 })
+  assert.deepEqual(W.planDayNumber(wplan, '2026-12-08'), { n: 16, of: 119 })
+  assert.equal(W.planDayNumber(wplan, '2026-11-22'), null)
+})
