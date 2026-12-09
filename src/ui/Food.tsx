@@ -99,10 +99,25 @@ function Recent({ onPick }: { onPick: (m: Meal) => void }) {
 }
 
 function Saved({ onPick }: { onPick: (m: Meal) => void }) {
+  const [manage, setManage] = useState(false)
   const p = presets()
   if (!p.meals.length) return <p class="empty">Save any meal as a preset from its edit screen.</p>
-  return <div class="list">{p.meals.map(m => <button class="item" onClick={() => onPick({ id: '', name: m.name, ...scalePreset(m, 1), source: 'preset' })}>
-    <span class="t"><b>{m.name}</b><small>{m.detail || int(m.protein) + ' g protein'}</small></span><span class="v">{int(m.calories)}</span><IPlus /></button>)}</div>
+  // Deleting is a separate mode so a tap to log never lands on the trash button.
+  const remove = (m: Preset) => {
+    const cur = presets(), at = cur.meals.findIndex(x => x.id === m.id)
+    savePresets({ ...cur, meals: cur.meals.filter(x => x.id !== m.id) })
+    toast(m.name + ' removed', undefined, () => { const now = presets(); const meals = [...now.meals]; meals.splice(Math.min(at, meals.length), 0, m); savePresets({ ...now, meals }) })
+  }
+  return <>
+    <div class="spread" style="margin-bottom:8px"><span class="tiny">{p.meals.length} saved meals</span>
+      <button class="btn slim" onClick={() => setManage(!manage)}>{manage ? 'Done' : 'Manage'}</button></div>
+    {manage
+      ? <div class="list">{p.meals.map(m => <div class="item">
+        <span class="t"><b>{m.name}</b><small>{int(m.calories)} kcal · {int(m.protein)} g protein</small></span>
+        <button class="iconbtn" aria-label={'Remove ' + m.name} onClick={() => remove(m)}><ITrash size={18} /></button></div>)}</div>
+      : <div class="list">{p.meals.map(m => <button class="item" onClick={() => onPick({ id: '', name: m.name, ...scalePreset(m, 1), source: 'preset' })}>
+        <span class="t"><b>{m.name}</b><small>{m.detail || int(m.protein) + ' g protein'}</small></span><span class="v">{int(m.calories)}</span><IPlus /></button>)}</div>}
+  </>
 }
 
 function Search({ onPick, onItem }: { onPick?: (m: Meal) => void; onItem?: (i: FoodItem) => void }) {

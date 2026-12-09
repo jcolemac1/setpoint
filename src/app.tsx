@@ -72,7 +72,7 @@ function App() {
     try { location.hash = t } catch { /* ignore */ } setRoute({ tab: t as Tab, workout: false }); window.scrollTo(0, 0)
   }
 
-  if (S.status === 'connecting' || (S.status === 'loading' && !S.profileLoaded)) return <div class="center"><div><Logo size={48} /><p class="muted" style="margin-top:14px"><Spinner /> Opening your log…</p>{S.stale && <p class="tiny" style="margin-top:10px">Still waiting for your data. Check your connection.</p>}</div></div>
+  if (S.status === 'connecting' || (S.status === 'loading' && !S.profileLoaded)) return <Opening />
   if (S.status === 'auth' && shell.auth) return <>{shell.auth()}</>
   if (S.status === 'nohost') return <div class="center"><div style="max-width:420px"><Logo size={48} /><h1 class="mid" style="margin:14px 0 8px">Open Setpoint in Claude</h1><p class="muted">Setpoint keeps your log in your Claude account. Open this page from claude.ai or the Claude app, signed in.</p></div></div>
   if (S.status === 'signedout') return <div class="center"><div style="max-width:420px"><Logo size={48} /><h1 class="mid" style="margin:14px 0 8px">Sign in to Claude</h1><p class="muted">Setpoint saves your training to your Claude account, so you need to be signed in. If you are, ask the person who shared it to give you Contributor access.</p></div></div>
@@ -156,4 +156,14 @@ function MomentSheet() {
       : 'Banked. Hold here for a few weeks so it sticks, then set your next setpoint.'}</p>
     <ShareCards moment={m} />
   </Sheet>
+}
+
+/** The first screen. Sign-in or the first read can stall on a weak connection, so after a while it says so and offers a fresh start instead of spinning silently. */
+function Opening() {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 10000); return () => clearTimeout(t) }, [])
+  return <div class="center"><div style="display:flex;flex-direction:column;align-items:center;text-align:center;max-width:340px"><Logo size={48} /><p class="muted" style="margin-top:14px"><Spinner /> Opening your log…</p>
+    {(slow || S.stale) && <><p class="tiny" style="margin-top:10px">This is taking longer than usual. Check your connection, then try again.</p>
+      <button class="btn slim" style="margin-top:10px" onClick={() => location.reload()}>Try again</button></>}
+  </div></div>
 }

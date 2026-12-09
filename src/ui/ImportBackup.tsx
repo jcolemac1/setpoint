@@ -14,7 +14,20 @@ interface Backup {
   archive?: (Workout & { day: string })[]; photos?: Any[]; forms?: Any[]; reports?: Any[]
 }
 
+/** A file that only carries saved meals, like the ones Claude makes for a new recipe. Nothing else in the log is touched. */
+export const mealsOnly = (b: Backup) => !!b.presets?.meals.length && !b.profile && !b.plan
+  && ![b.days, b.weeks, b.checkins, b.archive, b.photos, b.forms, b.reports].some(x => x?.length)
+
+const sameName = (b: Backup) => {
+  const have = new Set((S.presets?.meals ?? []).map(m => m.name.toLowerCase()))
+  return (b.presets?.meals ?? []).filter(m => have.has(m.name.toLowerCase())).length
+}
+
 function summary(b: Backup) {
+  if (mealsOnly(b)) {
+    const n = b.presets!.meals.length, upd = sameName(b)
+    return n + (n === 1 ? ' saved meal' : ' saved meals') + (upd ? ' · ' + upd + ' already in your list and will be updated' : '')
+  }
   const lifts = (b.days ?? []).reduce((n, d) => n + (d.workouts?.length ?? 0), 0) + (b.archive?.length ?? 0)
   return [
     (b.days?.length ?? 0) + ' days', lifts + ' workouts', (b.presets?.meals.length ?? 0) + ' saved meals',
@@ -26,7 +39,13 @@ function summary(b: Backup) {
 async function restore(b: Backup, onProgress: (t: string) => void) {
   if (b.profile) await saveProfile({ ...(S.profile ?? {}), ...b.profile, tz: b.profile.tz || S.profile?.tz || Intl.DateTimeFormat().resolvedOptions().timeZone } as Profile)
   if (b.plan) await savePlan(b.plan)
-  if (b.presets) {
+  if (b.presets && mealsOnly(b)) {
+    // A meals-only file is a newer version of those meals: same name replaces in place, new names are added.
+    const mine = S.presets ?? { kind: 'presets' as const, meals: [], foods: [] }
+    const incoming = new Map(b.presets.meals.map(m => [m.name.toLowerCase(), m]))
+    const meals = mine.meals.map(m => { const n = incoming.get(m.name.toLowerCase()); if (!n) return m; incoming.delete(m.name.toLowerCase()); return { ...n, id: m.id } })
+    await savePresets({ ...mine, meals: [...meals, ...incoming.values()] })
+  } else if (b.presets) {
     const mine = S.presets ?? { kind: 'presets' as const, meals: [], foods: [] }
     const names = new Set(mine.meals.map(m => m.name.toLowerCase())), foods = new Set(mine.foods.map(f => f.name.toLowerCase()))
     await savePresets({ kind: 'presets', meals: [...mine.meals, ...b.presets.meals.filter(m => !names.has(m.name.toLowerCase()))], foods: [...mine.foods, ...(b.presets.foods ?? []).filter(f => !foods.has(f.name.toLowerCase()))] })
@@ -70,8 +89,8 @@ export function readBackup(raw: string, name = 'That file'): Backup {
     throw new Error('Couldn’t read ' + name + '. Pick the .json file that Export everything saved.')
   }
   if (data?.tables && data?.defaults) throw new Error(name + ' is the snapshot from the older ChatGPT Setpoint, not an export from Setpoint in Claude. There, use You → Export everything.')
-  const looks = data && typeof data === 'object' && !Array.isArray(data) && (String(data.app || '').startsWith('Setpoint') || data.plan || data.days || data.profile)
-  if (!looks || (!data.days && !data.plan)) throw new Error(name + ' isn’t a Setpoint export. In Setpoint in Claude, use You → Export everything, then pick the file it saves.')
+  const looks = data && typeof data === 'object' && !Array.isArray(data) && (String(data.app || '').startsWith('Setpoint') || data.plan || data.days || data.profile || data.presets)
+  if (!looks || (!data.days && !data.plan && !data.presets?.meals?.length)) throw new Error(name + ' isn’t a Setpoint export. In Setpoint in Claude, use You → Export everything, then pick the file it saves.')
   return data as Backup
 }
 
@@ -89,11 +108,15 @@ export function ImportBackupCard({ welcome }: { welcome?: boolean }) {
     <label class="btn block" style="position:relative;overflow:hidden">{a.busy && !b ? <Spinner /> : <IUpload size={18} />}Choose export file
       <input type="file" accept="application/json,.json" style="position:absolute;inset:0;opacity:0" onChange={e => pick((e.target as HTMLInputElement).files?.[0])} /></label>
     {a.error && !b && <p class="over small" style="margin-top:8px">{a.error}</p>}
-    {b && <Dialog title="Bring this data in?" onClose={() => setB(null)} actions={<><button class="btn" disabled={a.busy} onClick={() => setB(null)}>Cancel</button>
-      <button class="btn primary" disabled={a.busy} onClick={() => a.run(async () => { await restore(b, setMsg); setB(null); setMsg(''); toast('Your data is here', 'good') })}>{a.busy ? <Spinner /> : null}{a.busy ? msg || 'Saving…' : 'Bring it in'}</button></>}>
-      <p>{b.profile?.name ? b.profile.name + '’s Setpoint' : 'Setpoint export'}{b.plan ? ': ' + b.plan.name : ''}.</p>
-      <p class="small" style="margin-top:6px">{summary(b)}</p>
-      {S.profile && <p class="tiny" style="margin-top:8px">Your profile and plan here are replaced by the ones in the file. Days you already logged here stay and are merged.</p>}
+    {b && <Dialog title={mealsOnly(b) ? 'Add these saved meals?' : 'Bring this data in?'} onClose={() => setB(null)} actions={<><button class="btn" disabled={a.busy} onClick={() => setB(null)}>Cancel</button>
+      <button class="btn primary" disabled={a.busy} onClick={() => a.run(async () => { const only = mealsOnly(b), upd = only && sameName(b) > 0; await restore(b, setMsg); setB(null); setMsg(''); toast(only ? (upd ? 'Saved meals updated' : 'Saved meals added') : 'Your data is here', 'good') })}>{a.busy ? <Spinner /> : null}{a.busy ? msg || 'Saving…' : mealsOnly(b) ? 'Add meals' : 'Bring it in'}</button></>}>
+      {mealsOnly(b)
+        ? <><p>{b.presets!.meals.map(m => m.name).join(', ')}.</p>
+          <p class="small" style="margin-top:6px">{summary(b)}</p>
+          <p class="tiny" style="margin-top:8px">Only your saved meals change. Your plan, profile and logged days stay as they are.</p></>
+        : <><p>{b.profile?.name ? b.profile.name + '’s Setpoint' : 'Setpoint export'}{b.plan ? ': ' + b.plan.name : ''}.</p>
+          <p class="small" style="margin-top:6px">{summary(b)}</p>
+          {S.profile && (b.profile || b.plan) && <p class="tiny" style="margin-top:8px">Your {b.profile && b.plan ? 'profile and plan' : b.plan ? 'plan' : 'profile'} here {b.profile && b.plan ? 'are' : 'is'} replaced by the one{b.profile && b.plan ? 's' : ''} in the file. Days you already logged here stay and are merged.</p>}</>}
       {a.error && <p class="over small" style="margin-top:8px">{a.error}</p>}
     </Dialog>}
   </section>
