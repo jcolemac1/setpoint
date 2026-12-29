@@ -18,7 +18,7 @@ export function whyFor(names: string[]): string | null {
   const open = (g: Goal) => (!g.by || g.by >= t) && !goalStatus(g, u).done
   const soonest = (a: Goal, b: Goal) => (a.by ?? '9999') < (b.by ?? '9999') ? -1 : 1
   const g = plan.goals.filter(g => g.metric === 'lift' && g.lift && lifts.has(g.lift) && open(g)).sort(soonest)[0]
-    ?? plan.goals.filter(g => g.metric === 'weight' && open(g)).sort(soonest)[0]
+    ?? plan.goals.filter(g => g.metric === 'weight' && !g.band && open(g)).sort(soonest)[0]
   if (!g) return null
   const s = goalStatus(g, u), target = convert(g.target, plan.unit, u)
   let gap: string | null = null

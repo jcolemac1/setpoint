@@ -49,6 +49,8 @@ export function goalStatus(g: Goal, u: Unit = unit()): GoalStatus {
   if (g.metric === 'weight') {
     const { avg, last } = latestWeight(u)
     const cur = avg?.v ?? last?.v
+    // Holding has no finish line, so it's never "reached" and has no progress bar.
+    if (g.band) return { current: cur, currentText: cur != null ? cur + ' ' + u : 'No weigh-ins', detail: avg && avg.n >= 3 ? '7-day average' : last ? 'latest weigh-in' : 'Log a weigh-in', done: false }
     const start = g.start ?? weightSeries(u)[0]?.v
     const pct = cur != null && start != null && start !== g.target ? Math.max(0, Math.min(1, (start - cur) / (start - g.target))) : undefined
     return { current: cur, currentText: cur != null ? cur + ' ' + u : 'No weigh-ins', detail: avg && avg.n >= 3 ? '7-day average' : last ? 'latest weigh-in' : 'Log a weigh-in', pct, done: cur != null && (g.target < (start ?? Infinity) ? cur <= g.target : cur >= g.target) }

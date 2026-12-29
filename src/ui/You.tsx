@@ -8,13 +8,14 @@ import { standardGym } from '../units'
 import { clock, fullDate, num, parseClock, round, uid, WEEKDAYS } from '../util'
 import { Dialog, Field, Seg, Sheet, Spinner, useAsync } from './kit'
 import { ExercisePicker } from './Workout'
-import { IDownload, IDown, ITrash, IUpload, IPlus, IInfo, ISpark, IUser } from '../icons'
+import { ICopy, IDownload, IDown, ITrash, IUpload, IPlus, IInfo, ISpark, IUser } from '../icons'
 import { SharedView, SharedWithYou, ShareSettingsSheet } from './Share'
 import type { ShareDoc } from '../share'
 import { stopSharing } from '../share'
 import { StarterOffer } from './Starter'
 import { shell } from '../shell'
 import { ImportBackupCard } from './ImportBackup'
+import { PasteUpdate } from './PasteUpdate'
 
 export function You({ onNewBlock, section }: { onNewBlock: () => void; section?: string }) {
   const p = S.profile!
@@ -43,6 +44,7 @@ export function You({ onNewBlock, section }: { onNewBlock: () => void; section?:
         <button class="item" onClick={() => setSheet('goals')}><span class="t"><b>Goals and dates</b><small>{S.plan?.goals.length ? S.plan.goals.map(g => g.label).join(', ') : 'None set'}</small></span></button>
         <button class="item" onClick={() => setSheet('nutrition')}><span class="t"><b>Nutrition phases</b><small>{S.plan?.phases.length ? S.plan.phases.map(x => x.title).join(' → ') : 'No targets'}</small></span></button>
         <button class="item" onClick={() => setSheet('gyms')}><span class="t"><b>Gym and plates</b><small>{(p.gyms.list.find(g => g.id === p.gyms.selected) || p.gyms.list[0])?.name}</small></span></button>
+        {S.plan && <button class="item" onClick={() => setSheet('update')}><ICopy /><span class="t"><b>Update from Claude</b><small>Paste a plan change from a chat; nothing to fill in</small></span></button>}
         <button class="item" onClick={onNewBlock}><ISpark /><span class="t"><b>New plan from a goal</b><small>Say what you want; see what it really takes before anything changes</small></span></button>
       </div>
     </section>
@@ -73,6 +75,7 @@ export function You({ onNewBlock, section }: { onNewBlock: () => void; section?:
     {sheet === 'goals' && <GoalsEditor onClose={() => setSheet(null)} />}
     {sheet === 'nutrition' && <PhasesEditor onClose={() => setSheet(null)} />}
     {sheet === 'gyms' && <GymEditor onClose={() => setSheet(null)} />}
+    {sheet === 'update' && <PasteUpdate onClose={() => setSheet(null)} />}
     {sheet === 'share' && <ShareSettingsSheet onClose={() => setSheet(null)} />}
     {shared && <SharedView share={shared} onClose={() => setShared(null)} />}
   </div>

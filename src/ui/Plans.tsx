@@ -4,7 +4,7 @@ import type { PlanRecord } from '../types'
 import { S, emit, hooks, toast, today, unit } from '../store'
 import { avgSeries } from '../stats'
 import { PACE_NAME } from '../goals'
-import { loadPlanRecords, maintenanceCalories, modelOf, planState, resultOf, startMaintenance } from '../lifecycle'
+import { holdOf, loadPlanRecords, maintenanceCalories, modelOf, pathOf, planState, resultOf, startMaintenance, type PlanState } from '../lifecycle'
 import { checkpointData } from '../cards'
 import { fmt, fullDate, int, round, shortDate } from '../util'
 import { BandChart } from './Band'
@@ -20,6 +20,18 @@ function progressText(p: import('../types').Plan, change: number | undefined, u:
 }
 const signed = (n: number, u: string) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n)) + ' ' + u
 
+/** One lift of a plan that follows several: where it stands, where it's headed, and its own on-track path. */
+function LiftTrack({ x, end, legend }: { x: Extract<PlanState, { kind: 'active' }>['tracks'][number]; end: string; legend: boolean }) {
+  const { m, track: tr } = x, path = pathOf(m)
+  if (m.kind !== 'lift') return null
+  const now = round(m.startV + (tr.change ?? 0), 1)
+  return <div class="lifttrack">
+    <div class="spread"><b>{m.name}</b><span class={'track ' + tr.track}>{TRACK_LABEL[tr.track]}</span></div>
+    <p class="small muted">{path ? 'Best single ' : 'Estimated max '}<b class="now">{fmt(now)}</b> of {fmt(m.target)} {m.unit}{tr.track === 'behind' || tr.track === 'wrong-way' ? '. ' + tr.text : ''}</p>
+    <BandChart model={m} end={end} milestones={[]} actual={path} height={104} you="best single" legend={legend} />
+  </div>
+}
+
 /** Today's view of the plan: am I on track, what's next, and what to do when it's done. */
 export function PlanCard() {
   const [open, setOpen] = useState(false)
@@ -32,13 +44,19 @@ export function PlanCard() {
   if (st.kind === 'active') {
     const m = modelOf(st.plan)
     if (!m) return null
-    const tr = st.track
+    const tr = st.track, hold = holdOf(st.plan), several = st.tracks.length > 1
     return <section class="card" aria-label="Plan progress">
       <div class="head"><ISpark /><h2>{st.plan.studio?.headline ?? st.plan.name}</h2><span class="pill">Week {st.week} of {st.weeks}</span></div>
-      {tr && <p style="margin-bottom:6px"><span class={'track ' + tr.track}>{TRACK_LABEL[tr.track]}</span></p>}
-      {tr && <p class="small muted">{tr.text}</p>}
-      <BandChart model={m} end={st.plan.end} milestones={st.plan.studio?.milestones ?? []} actual={m.kind === 'weight' ? avgSeries(u) : undefined} height={130} />
-      {st.next && <p class="small">Next milestone: <b>{shortDate(st.next.day)}</b>, {st.next.label}</p>}
+      {several ? st.tracks.map((x, i) => <LiftTrack x={x} end={st.plan.end} legend={i === st.tracks.length - 1} />) : <>
+        {tr && <p style="margin-bottom:6px"><span class={'track ' + tr.track}>{TRACK_LABEL[tr.track]}</span></p>}
+        {tr && <p class="small muted">{tr.text}</p>}
+        <BandChart model={m} end={st.plan.end} milestones={pathOf(m) ? [] : st.plan.studio?.milestones ?? []} actual={m.kind === 'weight' ? avgSeries(u) : pathOf(m)} you={m.kind === 'weight' ? '7-day average' : 'best single'} height={130} />
+      </>}
+      {hold && <div class="lifttrack">
+        <div class="spread"><b>Body weight</b>{hold.inRange != null && <span class={'track ' + (hold.inRange ? 'on' : 'behind')}>{hold.inRange ? 'In range' : 'Outside range'}</span>}</div>
+        <p class="small muted">{hold.current != null ? <>7-day average <b class="now">{fmt(hold.current)}</b>, holding </> : 'Holding '}{fmt(hold.weight)} ± {fmt(hold.band)} {u}</p>
+      </div>}
+      {st.next && <p class="small" style="margin-top:8px">Next milestone: <b>{shortDate(st.next.day)}</b>, {st.next.label}</p>}
       <button class="btn slim" style="margin-top:10px" onClick={() => setOpen(true)}>Plans</button>
       {sheet}
     </section>
@@ -101,7 +119,7 @@ export function PlansSheet({ onClose }: { onClose: () => void }) {
         <div class="spread"><b>{r.plan.studio?.headline ?? r.plan.name}</b>
           {r.outcome === 'completed' && r.plan.mode !== 'maintain' && <button class="iconbtn" aria-label={'Share checkpoint: ' + (r.plan.studio?.headline ?? r.plan.name)} onClick={() => { S.moment = checkpointData(r.plan, r.result, r.ended); onClose(); emit() }}><IShare size={20} /></button>}</div>
         <p class="small muted">{shortDate(r.plan.start)} – {shortDate(r.ended)} · {r.outcome === 'completed' ? (r.plan.mode === 'maintain' ? 'held' : 'checkpoint') : r.outcome === 'maintenance-ended' ? 'held' : 'switched'}</p>
-        <p class="small" style="margin-top:4px">{r.result.change != null ? signed(r.result.change, u) + ' body weight' : ''}{r.result.liftEnd != null && r.result.liftStart != null ? (r.result.change != null ? ' · ' : '') + r.plan.studio?.model?.kind + ' ' + round(r.result.liftStart, 0) + ' → ' + round(r.result.liftEnd, 0) : ''}{(r.result.change != null || r.result.liftEnd != null) ? ' · ' : ''}{r.result.sessions} sessions</p>
+        <p class="small" style="margin-top:4px">{r.result.change != null ? signed(r.result.change, u) + ' body weight' : ''}{r.result.liftEnd != null && r.result.liftStart != null ? (r.result.change != null ? ' · ' : '') + (r.result.lifts ?? [{ name: r.plan.studio?.model?.kind === 'lift' ? r.plan.studio.model.name : 'Lift', start: r.result.liftStart, end: r.result.liftEnd }]).map(l => l.name + ' ' + round(l.start, 0) + ' → ' + round(l.end, 0)).join(' · ') : ''}{(r.result.change != null || r.result.liftEnd != null) ? ' · ' : ''}{r.result.sessions} sessions</p>
       </div>)}
   </Sheet>
 }

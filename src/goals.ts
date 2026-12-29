@@ -25,7 +25,8 @@ export interface GoalRead {
 }
 
 export interface WeightModel { kind: 'weight'; start: string; startW: number; perWeek: number; target: number; unit: Unit }
-export interface LiftModel { kind: 'lift'; start: string; lift: string; name: string; startV: number; perWeek: number; target: number; unit: Unit }
+/** `measure: 'single'` follows the heaviest single since the start. Without it, the lift is judged by its best estimated max. */
+export interface LiftModel { kind: 'lift'; start: string; lift: string; name: string; startV: number; perWeek: number; target: number; unit: Unit; measure?: 'single' }
 export type Model = WeightModel | LiftModel
 export interface Milestone { day: string; week: number; label: string; low: number; high: number; mid: number }
 
@@ -116,13 +117,13 @@ export function trackOf(m: Model, day: string, current: number | undefined): { t
   const change = round((current - startV) * dir, 1)
   const reached = dir < 0 ? current <= m.target : current >= m.target
   if (reached) return { track: 'done', change, exp, text: 'Goal reached.' }
-  if (exp.weeks < 1.5) return { track: 'early', change, exp, text: 'Early days. The first two weeks mostly show water, so the trend matters more than any one weigh-in.' }
+  if (exp.weeks < 1.5) return { track: 'early', change, exp, text: m.kind === 'weight' ? 'Early days. The first two weeks mostly show water, so the trend matters more than any one weigh-in.' : 'Early days. Give it two weeks of training before reading the trend.' }
   const p = u === 'kg' ? 1 : 0
   const range = (exp.low > 0 ? round(exp.low, p) + '–' : 'up to ') + round(exp.high, p) + ' ' + u
-  if (change < -noise(m)) return { track: 'wrong-way', change, exp, text: 'Moving the other way. Check the last two weeks of food logs before changing anything.' }
-  if (change < exp.low) return { track: 'behind', change, exp, text: 'Slower than planned: ' + amt(change, u) + ' so far, against ' + range + ' expected by now. One honest week usually closes this.' }
+  if (change < -noise(m)) return { track: 'wrong-way', change, exp, text: m.kind === 'weight' ? 'Moving the other way. Check the last two weeks of food logs before changing anything.' : 'Below where you started. Check sleep, food and rest before changing the plan.' }
+  if (change < exp.low) return { track: 'behind', change, exp, text: 'Slower than planned: ' + amt(change, u) + ' so far, against ' + range + ' expected by now.' + (m.kind === 'weight' ? ' One honest week usually closes this.' : '') }
   if (change > exp.high) return { track: 'ahead', change, exp, text: 'Ahead of plan: ' + amt(change, u) + ' so far' + (m.kind === 'weight' && dir < 0 ? '. Faster isn’t better here; make sure you’re eating your target.' : '.') }
-  return { track: 'on', change, exp, text: 'On track: ' + amt(change, u) + ' so far, inside the ' + range + ' expected after ' + Math.round(exp.weeks) + ' weeks.' }
+  return { track: 'on', change, exp, text: 'On track: ' + amt(change, u) + ' so far, ' + (exp.low > 0 ? 'inside the ' + range + ' expected' : 'with ' + range + ' expected') + ' after ' + Math.round(exp.weeks) + ' weeks.' }
 }
 
 /** Milestones every four weeks (and at the end) with the range that counts as on track. */

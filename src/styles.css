@@ -301,6 +301,8 @@ ul.tight li{margin-bottom:3px}
 .toast .btn{min-width:44px}
 .iconbtn{flex:none}
 /* on-track band */
+.lifttrack{border-top:1px solid var(--line2);padding:12px 0 4px}
+.lifttrack .now{color:var(--ink)}
 .band{margin:4px 0 8px}
 .band svg{display:block;overflow:visible}
 .band .grid{stroke:var(--line2);stroke-width:1}

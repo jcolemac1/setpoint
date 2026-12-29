@@ -6,7 +6,8 @@ import { goalStatus, latestWeight, totals, weeklyRate } from '../stats'
 import { phaseFor } from '../plan'
 import { convert } from '../units'
 import { applyFix, planFix, reportText, type PlanFix } from '../coach'
-import { blockStats, liftPace, plateaus, scoreHistory, testPlan, volumeTargets, weekScore, weekVolume, weightPace, type BlockStats, type Stall } from '../insights'
+import { blockStats, plateaus, scoreHistory, testPlan, volumeTargets, weekScore, weekVolume, type BlockStats, type Stall } from '../insights'
+import { goalPace } from '../lifecycle'
 import { DEFAULT_VOLUME, MUSCLES, type Muscle } from '../muscles'
 import { addDays, clock, dayDiff, fmt, fullDate, mondayOf, num, round, shortDate, uid } from '../util'
 import { Bar, Field, Seg, Sheet, Spinner, useAsync } from './kit'
@@ -24,9 +25,9 @@ export function GoalsCard() {
       const s = goalStatus(g, u)
       const tgt = g.metric === 'weight' || g.metric === 'lift' ? convert(g.target, plan.unit, u) : g.target
       const target = g.metric === 'mile' ? clock(g.target) : g.metric === 'weight' || g.metric === 'lift' ? round(tgt, 1) + ' ' + u : String(g.target)
-      const pace = g.metric === 'lift' ? liftPace(g.lift || '', tgt, g.by, u) : g.metric === 'weight' ? weightPace(tgt, g.by, g.start != null ? convert(g.start, plan.unit, u) : undefined, u) : null
+      const pace = goalPace(g, plan, u)
       return <div class="goalrow">
-        <div class="spread"><b>{g.label}</b><span class="nowrap">{s.currentText} → <b>{target}</b></span></div>
+        <div class="spread"><b>{g.label}</b><span class="nowrap">{s.currentText} → <b>{target}{g.band ? ' ± ' + round(convert(g.band, plan.unit, u), 1) : ''}</b></span></div>
         {s.pct != null && <Bar value={s.pct * 100} max={100} label={g.label + ' progress'} />}
         <div class="tiny">{s.done ? 'Reached. ' : ''}{s.detail}{g.metric === 'weight' && lw && s.detail === '7-day average' ? ' · last weigh-in ' + fmt(lw.v) + ' ' + u + ', ' + shortDate(lw.d) : ''}{g.by ? ' · target ' + shortDate(g.by) : ''}{g.metric === 'weight' && rate != null ? ' · trend ' + (rate > 0 ? '+' : '') + round(rate, 2) + ' ' + u + '/week' : ''}</div>
         {pace && pace.status !== 'done' && <div class={'pace ' + pace.status}>{pace.text}</div>}

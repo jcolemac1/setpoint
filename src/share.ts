@@ -1,7 +1,8 @@
 import type { Workout } from './types'
 import { S, dayListeners, emit, history, today, unit } from './store'
 import { goalStatus, totals, avgSeries } from './stats'
-import { liftPace, scoreHistory, weightPace } from './insights'
+import { scoreHistory } from './insights'
+import { goalPace } from './lifecycle'
 import { convert } from './units'
 import { addDays, round, safeLocal, saveLocal, uid } from './util'
 import { counts, streakOf, winsFor } from './wins'
@@ -29,7 +30,7 @@ export function buildShare(): ShareDoc | null {
   const u = unit(), t = today(), opt = p.share ?? { on: false, weight: false, food: false }
   const goals = (plan?.goals ?? []).filter(g => opt.weight || g.metric !== 'weight').map(g => {
     const s = goalStatus(g, u)
-    const pace = g.metric === 'lift' ? liftPace(g.lift || '', convert(g.target, plan!.unit, u), g.by, u) : g.metric === 'weight' ? weightPace(convert(g.target, plan!.unit, u), g.by, g.start, u) : undefined
+    const pace = goalPace(g, plan!, u)
     return { label: g.label, current: s.currentText, target: g.metric === 'mile' ? Math.floor(g.target / 60) + ':' + String(g.target % 60).padStart(2, '0') : g.metric === 'lift' || g.metric === 'weight' ? round(convert(g.target, plan!.unit, u), 1) + ' ' + u : String(g.target), pct: s.pct, pace: pace?.text }
   })
   const sessions = history().filter(h => h.day >= addDays(t, -42)).slice(0, 40).map(h => ({ id: h.w.id, day: h.day, title: h.w.title, lines: setText(h.w), notes: h.w.notes }))

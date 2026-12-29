@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const r = await build({
-  stdin: { contents: "export * from './src/goals'; export { validCode, toProduct } from './src/barcode'; export { findRecords, findPRs, review, nextTarget } from './src/progression'", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export * from './src/goals'; export { validCode, toProduct } from './src/barcode'; export { findRecords, findPRs, review, nextTarget } from './src/progression'; export { readUpdate, mergeUpdate } from './src/update'; export { planState, holdOf, pathOf, goalPace, resultOf } from './src/lifecycle'; export { S } from './src/store'", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', write: false, define: { __WEB__: 'false' },
 })
 const file = join(mkdtempSync(join(tmpdir(), 'sp-')), 'logic.mjs')
@@ -245,4 +245,74 @@ test('a heavy single at RPE 9 earns the next step, and work sets still stop at 8
   assert.equal(r.reason, 'Single made, but at RPE 9.5. Repeat until it’s 9 or easier.')
   const cue = G.nextTarget({ name: 'Bench press', sets: 1, reps: 1, load: 200, type: 'single', rest: 0 }, 'lb', 'lb', [], undefined).cue
   assert.match(cue, /after a single at RPE 9 or easier/)
+})
+
+const UPDATE = {
+  app: 'Setpoint update', title: 'Bench and squat', words: 'Stronger at the same weight', from: '2026-03-02', end: '2026-05-25', unit: 'lb',
+  lifts: [{ lift: 'bench', start: 200, target: 224 }, { lift: 'squat', start: 250, target: 286 }],
+  goals: [{ label: 'Bench 224', metric: 'lift', lift: 'bench', target: 224, by: '2026-05-25', milestone: true }, { label: 'Hold 180', metric: 'weight', target: 180, band: 3, by: '2026-05-25' }],
+  targets: { calories: 2600, protein: 180, carbs: 300, fat: 75 }, next: [{ day: '2026-04-06', label: 'bench single 215' }],
+}
+const DAYS = [{ id: 'd1', weekday: 0, title: 'Bench', exercises: [{ name: 'Bench press', sets: 3, reps: 5, load: 185, type: 'working', rest: 180 }] }]
+const OLD = () => ({
+  kind: 'plan', v: 1, id: 'old', name: 'The cut', start: '2026-01-05', end: '2026-05-04', unit: 'lb', days: structuredClone(DAYS), cardio: { slots: [], weeks: [{ start: '2026-01-05', minutes: [], focus: '' }] }, rules: [], steps: 8000,
+  phases: [{ start: '2026-01-05', title: 'Cut', targets: { calories: 1900, protein: 180, carbs: 150, fat: 60 } }, { start: '2026-03-30', title: 'Cut harder', targets: { calories: 1700, protein: 180, carbs: 110, fat: 55 } }],
+  adjust: [{ start: '2026-02-02', targets: { calories: 1850, protein: 180, carbs: 140, fat: 60 } }, { start: '2026-03-09', targets: { calories: 1800, protein: 180, carbs: 130, fat: 60 } }],
+  goals: [{ id: 'g1', label: 'Weight', metric: 'weight', target: 165, start: 190, by: '2026-05-04' }, { id: 'g2', label: 'Bench', metric: 'lift', lift: 'bench', target: 225, by: '2026-05-04' }, { id: 'g3', label: 'Mile', metric: 'mile', target: 480, by: '2026-05-04' }],
+})
+
+test('a pasted update changes the goal, dates and calories, and leaves everything else alone', () => {
+  const old = OLD(), x = G.readUpdate('Here you go:\n' + JSON.stringify(UPDATE, null, 1) + '\nDone'), p = G.mergeUpdate(old, x)
+  assert.deepEqual(old, OLD(), 'the plan it started from is not touched')
+  assert.deepEqual(p.days, DAYS); assert.deepEqual(p.cardio, old.cardio); assert.equal(p.steps, 8000)
+  assert.equal(p.start, '2026-01-05', 'the day count and streak carry on')
+  assert.equal(p.name, 'Bench and squat'); assert.equal(p.end, '2026-05-25')
+  assert.deepEqual(p.phases.map(f => [f.start, f.targets.calories]), [['2026-01-05', 1900], ['2026-03-02', 2600]], 'past days keep their targets; the later cut is gone')
+  assert.deepEqual(p.adjust.map(a => a.start), ['2026-02-02'])
+  assert.deepEqual(p.goals.map(g => g.label), ['Bench 224', 'Hold 180', 'Mile'])
+  assert.equal(p.goals[1].start, 190, 'the starting weight stays on record')
+  assert.equal(p.studio.model.perWeek, 2); assert.equal(p.studio.also[0].name, 'Squat')
+  assert.equal(new Set(p.goals.map(g => g.id)).size, 3)
+})
+
+test('an update in another unit is converted, and bad ones are refused with a reason', () => {
+  const p = G.mergeUpdate({ ...OLD(), unit: 'kg' }, G.readUpdate(JSON.stringify(UPDATE)))
+  assert.equal(p.studio.model.startV, 90.7); assert.equal(p.studio.model.unit, 'kg')
+  assert.throws(() => G.readUpdate('hello'), /isn’t a Setpoint update/)
+  assert.throws(() => G.readUpdate('{"app":"Setpoint update","title":"x"}'), /missing/)
+  assert.throws(() => G.readUpdate(JSON.stringify({ ...UPDATE, targets: { calories: 300, protein: 180, carbs: 0, fat: 20 } })), /calories/)
+  assert.throws(() => G.readUpdate(JSON.stringify({ ...UPDATE, lifts: [{ lift: 'toString', start: 100, target: 200 }], goals: [], targets: undefined })), /doesn’t change anything/)
+  assert.equal(G.readUpdate(JSON.stringify(UPDATE).replaceAll('"', '\u201C')).title, 'Bench and squat', 'curly quotes are fine')
+})
+
+test('a plan that follows two lifts tracks each one and is done when both are', () => {
+  const S = G.S, single = (day, name, load, type = 'single') => ({ kind: 'day', day, meals: [], cardio: [], workouts: [{ id: day + name, title: '', unit: 'lb', groups: [{ name, rest: 0, sets: [{ type, load, reps: 1, done: true }] }] }] })
+  S.plan = G.mergeUpdate(OLD(), G.readUpdate(JSON.stringify(UPDATE)))
+  S.days = new Map([['2026-02-23', single('2026-02-23', 'Bench press', 230)], ['2026-03-16', single('2026-03-16', 'Bench press', 210)], ['2026-03-23', single('2026-03-23', 'Bench press', 190)], ['2026-03-24', single('2026-03-24', 'Back squat', 300, 'warmup')]]); S.version++
+  let st = G.planState('2026-03-30')
+  assert.equal(st.kind, 'active')
+  assert.deepEqual(st.tracks.map(t => [t.m.name, t.track.change, t.track.track]), [['Bench', 10, 'on'], ['Squat', 0, 'behind']], 'singles from before the start, warm-ups and easy weeks do not count')
+  assert.equal(G.pathOf(st.tracks[0].m).at(-1).v, 210)
+  assert.deepEqual(G.resultOf(S.plan).lifts, [{ name: 'Bench', start: 200, end: 210 }, { name: 'Squat', start: 250, end: 250 }])
+  S.days.set('2026-04-06', single('2026-04-06', 'Bench press', 225)); S.version++
+  assert.equal(G.planState('2026-04-07').kind, 'active', 'one lift reached: the plan goes on')
+  S.days.set('2026-04-07', single('2026-04-07', 'Back squat', 290)); S.version++
+  st = G.planState('2026-04-08')
+  assert.equal(st.kind, 'complete'); assert.equal(st.reached, true)
+  S.plan = null; S.days = new Map(); S.version++
+})
+
+test('a weight to hold is in range or not, never "reached", and the cut before it keeps its result', () => {
+  const S = G.S, weigh = (day, weight) => [day, { kind: 'day', day, meals: [], cardio: [], workouts: [], checkin: { weight, unit: 'lb' } }]
+  S.days = new Map([weigh('2026-01-08', 187), weigh('2026-02-28', 181), weigh('2026-03-01', 182), weigh('2026-03-02', 183)]); S.version++
+  S.plan = OLD()
+  assert.equal(G.resultOf(S.plan).change, -8, 'counted from the starting weight in the goal, like the plan card')
+  S.plan = G.mergeUpdate(OLD(), G.readUpdate(JSON.stringify(UPDATE)))
+  assert.deepEqual(G.holdOf(S.plan), { weight: 180, band: 3, current: 182, inRange: true })
+  const g = S.plan.goals.find(x => x.metric === 'weight')
+  assert.match(G.goalPace(g, S.plan, 'lb').text, /^Holding: your 7-day average is inside 177–183 lb/)
+  S.days.set(...weigh('2026-03-03', 200)); S.version++
+  assert.equal(G.holdOf(S.plan).inRange, false)
+  assert.match(G.goalPace(g, S.plan, 'lb').text, /^Above the 177–183 lb range/)
+  S.plan = null; S.days = new Map(); S.version++
 })

@@ -3,7 +3,7 @@ import { expected, type Milestone, type Model } from '../goals'
 import { addDays, dayDiff, round, shortDate } from '../util'
 
 /** The expected path and the band that counts as on track, start to finish, with the person's own trend on top. */
-export function BandChart({ model, end, milestones, actual, height = 190 }: { model: Model; end: string; milestones: Milestone[]; actual?: { d: string; v: number }[]; height?: number }) {
+export function BandChart({ model, end, milestones, actual, height = 190, you = '7-day average', legend = true }: { model: Model; end: string; milestones: Milestone[]; actual?: { d: string; v: number }[]; height?: number; you?: string; legend?: boolean }) {
   const W = 340, H = height, L = 40, R = 12, T = 14, B = 26
   const total = Math.max(1, dayDiff(end, model.start))
   const startV = model.kind === 'weight' ? model.startW : model.startV
@@ -23,7 +23,7 @@ export function BandChart({ model, end, milestones, actual, height = 190 }: { mo
   const mid = 'M' + pts.map(p => X(p.d).toFixed(1) + ' ' + Y(p.mid).toFixed(1)).join('L')
   const line = shown.length > 1 ? 'M' + shown.map(p => X(p.d).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join('L') : ''
   const ticks = [startV, model.target].map(v => round(v, model.unit === 'kg' ? 1 : 0))
-  const label = (model.kind === 'weight' ? 'Expected body weight' : 'Expected ' + model.name + ' max') + ', ' + round(startV, 0) + ' to ' + round(model.target, 0) + ' ' + model.unit + ' by ' + shortDate(end)
+  const label = (model.kind === 'weight' ? 'Expected body weight' : 'Expected ' + model.name.toLowerCase() + (model.measure === 'single' ? ' single' : ' max')) + ', ' + round(startV, 0) + ' to ' + round(model.target, 0) + ' ' + model.unit + ' by ' + shortDate(end)
   return <figure class="band" aria-label={label} role="img">
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" aria-hidden="true">
       {ticks.map(v => <g><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} class="grid" /><text x={L - 6} y={Y(v) + 4} class="ax" text-anchor="end">{v}</text></g>)}
@@ -33,8 +33,9 @@ export function BandChart({ model, end, milestones, actual, height = 190 }: { mo
       {line && <path d={line} class="you" />}
       {shown.length > 0 && <circle cx={X(shown.at(-1)!.d)} cy={Y(shown.at(-1)!.v)} r="4.5" class="dot" />}
       <text x={L} y={H - 8} class="ax">{actual ? 'Start' : 'Now'}</text>
+      {!milestones.length && <text x={W - R} y={H - 8} class="ax" text-anchor="end">{shortDate(end)}</text>}
     </svg>
-    <figcaption class="tiny"><span class="key zone" /> on track <span class="key mid" /> expected{shown.length > 1 && <><span class="key you" /> you (7-day average)</>}</figcaption>
+    {legend && <figcaption class="tiny"><span class="key zone" /> on track <span class="key mid" /> expected{shown.length > 1 && <><span class="key you" /> you ({you})</>}</figcaption>}
   </figure>
 }
 void h

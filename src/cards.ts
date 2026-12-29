@@ -148,7 +148,7 @@ export function checkpointData(p: Plan, res: PlanRecord['result'], ended: string
   } else if (m?.kind === 'lift' && res.liftEnd != null && res.liftStart != null) {
     const g = res.liftEnd - res.liftStart
     reached = res.liftEnd >= m.target
-    hero = { value: (g < 0 ? '−' : '+') + num(Math.abs(round(g, 0))), unit: m.unit, tail: 'on ' + m.name.toLowerCase() + ' in ' + weeks + ' weeks', lift: m.name }
+    hero = { value: (g < 0 ? '−' : '+') + num(Math.abs(round(g, 0))), unit: m.unit, tail: 'on ' + m.name.toLowerCase() + ' in ' + Math.max(1, Math.round(dayDiff(end, m.start) / 7)) + ' weeks', lift: m.name }
   }
   return {
     kind: 'checkpoint', title: headline, day: end, unit: u, headline, start: p.start, end, weeks, chart,

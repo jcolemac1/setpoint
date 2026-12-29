@@ -80,6 +80,9 @@ export function suggestRate(exp: Expenditure, u: Unit = unit()): RateChoice {
   const ph = plan ? phaseFor(plan, t) : undefined
   if (plan && ph && !ph.base) return { rate: 0, maintenance: true, max, why: ph.title + ' has no calorie target, so the check-in aims to hold your weight.' }
   const wg = plan?.goals.find(g => g.metric === 'weight')
+  if (plan && wg?.band && bw && Math.abs(bw - convert(wg.target, plan.unit, u)) <= convert(wg.band, plan.unit, u)) {
+    return { rate: 0, maintenance: false, max, why: 'Your plan holds ' + round(convert(wg.target, plan.unit, u), 1) + ' ' + u + ', give or take ' + round(convert(wg.band, plan.unit, u), 1) + ', and you’re inside that. This keeps your weight steady.' }
+  }
   if (plan && wg && wg.by && wg.by > t && bw) {
     const goal = convert(wg.target, plan.unit, u), days = activeDays(plan, t, wg.by)
     if (days >= 7) {
@@ -291,6 +294,14 @@ export function weightPace(goal: number, by: string | undefined, start: number |
   const ok = losing ? projected <= goal : projected >= goal
   const toward = losing ? rate < -0.05 : rate > 0.05
   return { now, rate, needed, projected, status: ok ? 'on' : toward ? 'behind' : 'flat', text: (ok ? 'On pace' : 'Behind') + ': trend ' + sign(rate) + ' ' + u + '/week projects ' + projected + ' by ' + md(by) + ' (counting only weeks with a calorie target). Needs ' + sign(needed) + '/week.' }
+}
+/** A weight goal with a band: inside it or not. */
+export function holdPace(goal: number, band: number, u: Unit = unit()): Pace {
+  const now = avgSeries(u).at(-1)?.v
+  if (now == null) return { status: 'unknown', text: 'Log weigh-ins to see if you’re holding.' }
+  const off = round(now - goal, 1), range = round(goal - band, 1) + '–' + round(goal + band, 1) + ' ' + u
+  return Math.abs(off) <= band ? { now, status: 'on', text: 'Holding: your 7-day average is inside ' + range + '.' }
+    : { now, status: 'behind', text: (off > 0 ? 'Above' : 'Below') + ' the ' + range + ' range. A few days outside is normal; if it lasts a week, adjust your calories.' }
 }
 const sign = (n: number) => (n > 0 ? '+' : '') + n
 const md = (d: string) => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10))

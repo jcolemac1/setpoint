@@ -129,6 +129,8 @@ export interface Goal {
   start?: number
   by?: string
   milestone?: boolean
+  /** A body weight to hold, not reach: how far either side still counts. */
+  band?: number
 }
 
 export interface Plan {
@@ -166,6 +168,8 @@ export interface StudioRecord {
   verdict: string
   assumptions: string[]
   model?: import('./goals').Model
+  /** More lifts followed beside `model`, each with its own path. */
+  also?: import('./goals').Model[]
   milestones: import('./goals').Milestone[]
   part?: { n: number; of: number; totalWeeks: number }
   /** The full goal when this plan is one part of it. */
@@ -179,7 +183,7 @@ export interface PlanRecord {
   plan: Plan
   ended: string
   outcome: 'completed' | 'switched' | 'maintenance-ended'
-  result: { startW?: number; endW?: number; change?: number; liftStart?: number; liftEnd?: number; sessions: number }
+  result: { startW?: number; endW?: number; change?: number; liftStart?: number; liftEnd?: number; lifts?: { name: string; start: number; end: number }[]; sessions: number }
   at: number
 }
 

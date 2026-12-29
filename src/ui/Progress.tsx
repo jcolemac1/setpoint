@@ -65,7 +65,7 @@ function Trends({ metrics, initial, title = 'Trends' }: { metrics: [Metric, stri
   let goal: number | undefined, guide: Pt[] | undefined
   if ((metric === 'avg' || metric === 'weight') && wg) {
     goal = convert(wg.target, plan!.unit, u)
-    if (range === 'block' && wg.start) guide = [{ d: plan!.start, v: convert(wg.start, plan!.unit, u) }, { d: wg.by || plan!.end, v: goal }]
+    if (range === 'block' && wg.start && !wg.band) guide = [{ d: plan!.start, v: convert(wg.start, plan!.unit, u) }, { d: wg.by || plan!.end, v: goal }]
   }
   const lg = plan?.goals.find(g => g.metric === 'lift' && !g.milestone && ((metric.startsWith('bench') && g.lift === 'bench') || (metric.startsWith('squat') && g.lift === 'squat')))
   if (lg) goal = convert(lg.target, plan!.unit, u)
