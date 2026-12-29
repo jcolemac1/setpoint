@@ -57,7 +57,7 @@ export function CardioSheet({ day, entry, onClose }: { day: string; entry?: Card
     updateDay(day, x => { const i = x.cardio.findIndex(y => y.id === c.id); if (i >= 0) x.cardio[i] = c; else x.cardio.push(c) })
     toast('Cardio saved', 'good'); onClose()
   }
-  return <Sheet title={entry ? 'Edit cardio' : 'Log cardio'} onClose={onClose} footer={<>{entry && <button class="btn danger" aria-label="Delete" onClick={() => setDel(true)}><ITrash /></button>}<button class="btn primary" disabled={!ok} onClick={save}>Save</button></>}>
+  return <><Sheet title={entry ? 'Edit cardio' : 'Log cardio'} onClose={onClose} footer={<>{entry && <button class="btn danger" aria-label="Delete" onClick={() => setDel(true)}><ITrash /></button>}<button class="btn primary" disabled={!ok} onClick={save}>Save</button></>}>
     {rx && !entry && <p class="muted small" style="margin-bottom:12px">Planned: {rx.mode}, {rx.minutes} min. {rx.brief}</p>}
     <label class="field" for="c-act"><span>Activity</span><select class="input" id="c-act" value={act} onChange={e => setAct((e.target as HTMLSelectElement).value)}>{ACTIVITIES.map(a => <option>{a}</option>)}</select></label>
     <Field id="c-time" label={mile ? 'Mile time (m:ss)' : 'Duration (minutes, or h:mm:ss)'} value={time} onInput={setTime} mode="decimal" placeholder={mile ? '9:45' : '30'} />
@@ -69,8 +69,9 @@ export function CardioSheet({ day, entry, onClose }: { day: string; entry?: Card
     {!mile && distance && ok ? <p class="muted small" style="margin-bottom:12px">{round(distance, 2)} {dist} · pace {clock(seconds / distance)} per {dist}</p> : null}
     {mile && <p class="muted small" style="margin-bottom:12px">Time only the mile itself; log warm-up and cooldown separately.</p>}
     <label class="field" for="c-notes"><span>Notes</span><input class="input" id="c-notes" value={notes} onInput={e => setNotes((e.target as HTMLInputElement).value)} /></label>
-    {del && entry && <Dialog title="Delete this cardio?" onClose={() => setDel(false)} actions={<><button class="btn" onClick={() => setDel(false)}>Keep</button><button class="btn danger" onClick={() => { updateDay(day, x => { x.cardio = x.cardio.filter(y => y.id !== entry.id) }); onClose(); toast('Deleted') }}>Delete</button></>}>{entry.activity}, {clock(entry.seconds)}</Dialog>}
   </Sheet>
+    {del && entry && <Dialog title="Delete this cardio?" onClose={() => setDel(false)} actions={<><button class="btn" onClick={() => setDel(false)}>Keep</button><button class="btn danger" onClick={() => { updateDay(day, x => { x.cardio = x.cardio.filter(y => y.id !== entry.id) }); onClose(); toast('Deleted') }}>Delete</button></>}>{entry.activity}, {clock(entry.seconds)}</Dialog>}
+  </>
 }
 
 export function CheckinSheet({ day, onClose }: { day: string; onClose: () => void }) {

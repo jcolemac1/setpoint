@@ -40,7 +40,7 @@ export function ExerciseSheet({ name, cue, onClose }: { name: string; cue?: stri
   const pts = data.sessions.filter(s => s.e > 0).map(s => ({ d: s.day, v: s.e })).reverse()
   const t = today()
   const plans = (S.plan?.days ?? []).flatMap(d => d.exercises.filter(e => exKey(e.name) === key).map(e => ({ d, e })))
-  return <Sheet title={name} onClose={onClose}>
+  return <><Sheet title={name} onClose={onClose}>
     {info ? <>
       <div class="row wrap" style="gap:6px;margin-bottom:10px">{info.m[0].map(m => <span class="pill gold">{m}</span>)}{info.m[1].map(m => <span class="pill">{m}</span>)}</div>
       <p class="small" style="margin-bottom:12px"><b>Why it’s in your plan.</b> {info.why}</p>
@@ -57,7 +57,8 @@ export function ExerciseSheet({ name, cue, onClose }: { name: string; cue?: stri
       <button class="btn slim" onClick={() => setForm(true)}><ICamera size={18} />Form check</button>
       <a class="btn slim" href={'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' technique')} target="_blank" rel="noreferrer">Watch demos</a>
     </div>
-    {form && <FormSheet lift={name} onClose={() => setForm(false)} />}
   </Sheet>
+    {form && <FormSheet lift={name} onClose={() => setForm(false)} />}
+  </>
 }
 void h

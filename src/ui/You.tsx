@@ -104,7 +104,7 @@ function ProgramEditor({ onClose }: { onClose: () => void }) {
   if (!plan) return <Sheet title="Program" onClose={onClose}><p class="empty">Set up a plan first from You → Plan a new block.</p></Sheet>
   const up = (fn: (p: Plan) => void) => { const x = structuredClone(plan); fn(x); setPlan(x) }
   const freeDays = WEEKDAYS.map((_, i) => i).filter(i => !plan.days.some(d => d.weekday === i))
-  return <Sheet title="Program" onClose={onClose} footer={<><button class="btn" onClick={onClose}>Cancel</button><button class="btn primary" onClick={() => { savePlan({ ...plan, days: [...plan.days].sort((a, b) => a.weekday - b.weekday) }); toast('Program saved', 'good'); onClose() }}>Save program</button></>}>
+  return <><Sheet title="Program" onClose={onClose} footer={<><button class="btn" onClick={onClose}>Cancel</button><button class="btn primary" onClick={() => { savePlan({ ...plan, days: [...plan.days].sort((a, b) => a.weekday - b.weekday) }); toast('Program saved', 'good'); onClose() }}>Save program</button></>}>
     <Field id="pl-name" label="Block name" value={plan.name} onInput={v => up(p => { p.name = v })} />
     <p class="tiny" style="margin:-4px 0 12px">Loads are in {plan.unit}. Leave load at 0 to carry forward whatever you lifted last time. Rep ranges add load once every set reaches the top.</p>
     {plan.days.map((d, i) => <div class="card" style="background:var(--raise)">
@@ -112,8 +112,9 @@ function ProgramEditor({ onClose }: { onClose: () => void }) {
       {open === i && <DayEditor d={d} unit={plan.unit} freeDays={freeDays} onChange={nd => up(p => { p.days[i] = nd })} onRemove={() => up(p => { p.days.splice(i, 1) })} onPick={() => setPicker(i)} />}
     </div>)}
     {freeDays.length > 0 && <button class="btn block" onClick={() => { up(p => { p.days.push({ id: uid(), weekday: freeDays[0], title: 'New day', exercises: [] }) }); setOpen(plan.days.length) }}><IPlus />Add a training day</button>}
-    {picker !== null && <ExercisePicker title="Add exercise" onClose={() => setPicker(null)} onPick={n => { up(p => { p.days[picker].exercises.push({ name: n, sets: 3, reps: 8, repsMax: 10, load: 0, type: 'working', rest: defaultRest(n, 'working') }) }); setPicker(null) }} />}
   </Sheet>
+    {picker !== null && <ExercisePicker title="Add exercise" onClose={() => setPicker(null)} onPick={n => { up(p => { p.days[picker].exercises.push({ name: n, sets: 3, reps: 8, repsMax: 10, load: 0, type: 'working', rest: defaultRest(n, 'working') }) }); setPicker(null) }} />}
+  </>
 }
 
 function DayEditor({ d, unit: u, freeDays, onChange, onRemove, onPick }: { d: PlanDay; unit: Unit; freeDays: number[]; onChange: (d: PlanDay) => void; onRemove: () => void; onPick: () => void }) {

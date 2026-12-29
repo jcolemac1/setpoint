@@ -295,7 +295,7 @@ export function ExercisePicker({ title, onClose, onPick }: { title: string; onCl
   const [q, setQ] = useState('')
   const all = useMemo(exerciseNames, [])
   const hits = q.trim() ? all.filter(n => n.toLowerCase().includes(q.trim().toLowerCase())) : all
-  return <Sheet title={title} onClose={onClose}>
+  return <Sheet title={title} onClose={onClose} tall>
     <label class="field" for="ex-q"><span>Search or type a new exercise</span><input class="input" id="ex-q" data-autofocus value={q} onInput={e => setQ((e.target as HTMLInputElement).value)} placeholder="e.g. Incline dumbbell press" /></label>
     <div class="list">
       {q.trim() && !all.some(n => n.toLowerCase() === q.trim().toLowerCase()) && <button class="item" onClick={() => onPick(q.trim())}><IPlus /><span class="t"><b>Add “{q.trim()}”</b></span></button>}

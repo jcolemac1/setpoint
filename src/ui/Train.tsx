@@ -103,7 +103,7 @@ function SessionSheet({ day, w, onClose }: { day: string; w: Workout; onClose: (
   const [sharing, setSharing] = useState(false)
   const archived = w.source === 'hevy' && !S.days.get(day)?.workouts.some(x => x.id === w.id)
   const save = () => { updateDay(day, d => { d.workouts = d.workouts.map(x => x.id === w.id ? draft : x) }); toast('Session updated', 'good'); onClose() }
-  return <Sheet title={w.title} onClose={onClose} footer={archived ? <button class="btn" onClick={() => setSharing(true)}><IShare />Share</button> : edit ? <><button class="btn" onClick={() => setEdit(false)}>Cancel</button><button class="btn primary" onClick={save}>Save changes</button></> : <><button class="btn danger" aria-label="Delete session" onClick={() => setDel(true)}><ITrash /></button><button class="btn" onClick={() => setEdit(true)}>Edit sets</button><button class="btn" onClick={() => setSharing(true)}><IShare />Share</button></>}>
+  return <><Sheet title={w.title} onClose={onClose} footer={archived ? <button class="btn" onClick={() => setSharing(true)}><IShare />Share</button> : edit ? <><button class="btn" onClick={() => setEdit(false)}>Cancel</button><button class="btn primary" onClick={save}>Save changes</button></> : <><button class="btn danger" aria-label="Delete session" onClick={() => setDel(true)}><ITrash /></button><button class="btn" onClick={() => setEdit(true)}>Edit sets</button><button class="btn" onClick={() => setSharing(true)}><IShare />Share</button></>}>
     <p class="tiny" style="margin-bottom:8px">{fullDate(day)}{archived ? ' · imported history (read-only)' : ''}</p>
     {!edit ? <>
       <Summary w={w} />
@@ -120,8 +120,9 @@ function SessionSheet({ day, w, onClose }: { day: string; w: Workout; onClose: (
         </div>)}
       </div>)}
     </>}
+  </Sheet>
     {sharing && <Sheet title="Share workout" onClose={() => setSharing(false)}><ShareCards w={w} day={day} /></Sheet>}
     {del && <Dialog title="Delete this session?" onClose={() => setDel(false)} actions={<><button class="btn" onClick={() => setDel(false)}>Keep</button><button class="btn danger" onClick={() => { const removed = w; updateDay(day, d => { d.workouts = d.workouts.filter(x => x.id !== w.id) }); onClose(); toast('Session deleted', undefined, () => updateDay(day, d => { d.workouts.push(removed) })) }}>Delete</button></>}>Its sets come out of your records and next targets.</Dialog>}
-  </Sheet>
+  </>
 }
 void Fragment

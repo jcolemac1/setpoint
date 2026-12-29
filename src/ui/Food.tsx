@@ -306,7 +306,7 @@ export function MealSheet({ day, meal, isNew, onClose }: { day: string; meal: Me
   const p = presets()
   const isPreset = p.meals.some(x => x.name.toLowerCase() === m.name.trim().toLowerCase())
   if (numbers) return <Sheet title="Edit numbers" onClose={() => setNumbers(false)}><MacroForm initial={shownMeal} submit="Use these numbers" onSubmit={x => { setM({ ...x, id: m.id, at: m.at, source: m.source, estimate: false }); setScale('1'); setNumbers(false) }} /></Sheet>
-  return <Sheet title={isNew ? 'Add meal' : 'Meal'} onClose={onClose} footer={<>{!isNew && <button class="btn danger" aria-label="Delete meal" onClick={() => setDel(true)}><ITrash /></button>}<button class="btn primary" onClick={save}>{isNew ? 'Add to ' + shortDate(day) : 'Save'}</button></>}>
+  return <><Sheet title={isNew ? 'Add meal' : 'Meal'} onClose={onClose} footer={<>{!isNew && <button class="btn danger" aria-label="Delete meal" onClick={() => setDel(true)}><ITrash /></button>}<button class="btn primary" onClick={save}>{isNew ? 'Add to ' + shortDate(day) : 'Save'}</button></>}>
     <label class="field" for="m-name"><span>Name</span><input class="input" id="m-name" value={m.name} onInput={e => setM({ ...m, name: (e.target as HTMLInputElement).value })} /></label>
     <div class="card" style="background:var(--raise);margin-bottom:12px">
       <div class="spread"><span><span class="mid">{int(shownMeal.calories)}</span><span class="unit">kcal</span></span><span class="muted">{fmt(shownMeal.protein)} P · {fmt(shownMeal.carbs)} C · {fmt(shownMeal.fat)} F</span></div>
@@ -323,8 +323,9 @@ export function MealSheet({ day, meal, isNew, onClose }: { day: string; meal: Me
     {adding ? <div class="card"><Search onItem={it => { setM({ ...m, items: [...(m.items ?? (m.calories ? [{ name: m.name, grams: 100, per100: { calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat, fiber: m.fiber } }] : [])), it] }); setAdding(false) }} /></div>
       : <div class="row wrap"><button class="btn slim" onClick={() => setAdding(true)}><IPlus size={18} />Add ingredient</button><button class="btn slim" onClick={() => setNumbers(true)}><IEdit size={18} />Edit numbers</button>
         <button class="btn slim" disabled={isPreset || !m.name.trim()} onClick={() => { savePresets({ ...p, meals: [...p.meals, { id: uid(), name: m.name.trim(), ...tidy(shownMeal), items: shownMeal.items }] }); toast('Saved to your meals', 'good') }}>{isPreset ? <><ICheck size={18} />Saved meal</> : <><IStar size={18} />Save as meal</>}</button></div>}
-    {del && <Dialog title={'Delete ' + m.name + '?'} onClose={() => setDel(false)} actions={<><button class="btn" onClick={() => setDel(false)}>Keep</button><button class="btn danger" onClick={() => { const removed = meal; updateDay(day, d => { d.meals = d.meals.filter(x => x.id !== meal.id) }); onClose(); toast('Meal deleted', undefined, () => updateDay(day, d => { d.meals.push(removed) })) }}>Delete</button></>}>It comes off this day’s totals.</Dialog>}
   </Sheet>
+    {del && <Dialog title={'Delete ' + m.name + '?'} onClose={() => setDel(false)} actions={<><button class="btn" onClick={() => setDel(false)}>Keep</button><button class="btn danger" onClick={() => { const removed = meal; updateDay(day, d => { d.meals = d.meals.filter(x => x.id !== meal.id) }); onClose(); toast('Meal deleted', undefined, () => updateDay(day, d => { d.meals.push(removed) })) }}>Delete</button></>}>It comes off this day’s totals.</Dialog>}
+  </>
 }
 
 /* ---------------- Shopping list from saved meals ---------------- */

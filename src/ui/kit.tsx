@@ -3,7 +3,9 @@ import { h, ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { IX } from '../icons'
 
-export function Sheet({ title, onClose, children, footer, label }: { title: string; onClose: () => void; children: ComponentChildren; footer?: ComponentChildren; label?: string }) {
+/** A panel from the bottom. Render a second sheet or dialog next to it, not in its children: iPhones cut off anything that opens inside the scrolling part.
+ *  `tall` keeps it full height, so a search box stays put above the keyboard while its results shrink. */
+export function Sheet({ title, onClose, children, footer, label, tall }: { title: string; onClose: () => void; children: ComponentChildren; footer?: ComponentChildren; label?: string; tall?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -14,7 +16,7 @@ export function Sheet({ title, onClose, children, footer, label }: { title: stri
     return () => { document.removeEventListener('keydown', k); document.body.style.overflow = ''; prev?.focus?.() }
   }, [])
   return <div class="scrim" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-    <div class="sheet" role="dialog" aria-modal="true" aria-label={label || title} ref={ref}>
+    <div class={tall ? 'sheet tall' : 'sheet'} role="dialog" aria-modal="true" aria-label={label || title} ref={ref}>
       <header><h2>{title}</h2><button class="iconbtn" aria-label="Close" onClick={onClose}><IX /></button></header>
       <div class="body">{children}</div>
       {footer && <footer>{footer}</footer>}
