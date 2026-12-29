@@ -50,6 +50,9 @@ export function stepFor(name: string, unit: Unit, kind: 'small' | 'normal' | 'bi
   return unit === 'lb' ? lb : lb / 2
 }
 
+/** The hardest a last set can be and still earn the next step: a heavy single may be RPE 9, work sets 8.5. */
+const rpeCap = (t: Target) => t.sets * t.reps === 1 ? 9 : 8.5
+
 export interface Past { day: string; group: LiftGroup; unit: Unit; workout: Workout }
 
 /** Most recent group of this exercise, newest first. Prefer one done from the same plan day. */
@@ -114,19 +117,19 @@ export function review(g: LiftGroup, unit: Unit, gym: Gym | undefined, best?: nu
   const hardest = rpes.length ? Math.max(...rpes) : undefined
   let ok: boolean, reason: string, next: Target
   if (t.load > 0 && !t.repsMax) {
-    // Load-driven lift: every prescribed rep done and the last set at RPE 8.5 or easier earns the next step.
-    const block = work.slice(0, t.sets)
+    // Load-driven lift: every prescribed rep done, with the last set no harder than the cap, earns the next step.
+    const block = work.slice(0, t.sets), cap = rpeCap(t), single = goal === 1
     const full = within >= goal && block.every(s => s.load + 0.01 >= t.load)
     const lastRpe = block.at(-1)?.rpe
-    ok = full && (lastRpe === undefined || lastRpe <= 8.5)
+    ok = full && (lastRpe === undefined || lastRpe <= cap)
     const big = !SMALL.test(g.name) && lastRpe !== undefined && lastRpe <= 7.5 && best != null && t.load < best
     const kind = SMALL.test(g.name) ? 'small' : big ? 'big' : 'normal'
     let load = ok ? Math.max(t.load, Math.min(...block.map(s => s.load))) + stepFor(g.name, unit, kind) : base
     if (gym && gym.unit === unit) load = roundToGym(load, gym, g.name)
     next = { sets: t.sets, reps: t.reps, load: round(load, 2), type: t.type }
-    reason = ok ? 'All ' + goal + ' reps done' + (lastRpe != null ? ', last set RPE ' + lastRpe : '') + (big ? ', still below your best: +' + stepFor(g.name, unit, 'big') + ' ' + unit : '') + '.'
+    reason = ok ? (single ? 'Single made' : 'All ' + goal + ' reps done') + (lastRpe != null ? (single ? ' at RPE ' : ', last set RPE ') + lastRpe : '') + (big ? ', still below your best: +' + stepFor(g.name, unit, 'big') + ' ' + unit : '') + '.'
       : within < goal ? (goal - within) + (goal - within === 1 ? ' rep' : ' reps') + ' short of ' + t.sets + ' × ' + t.reps + '.'
-        : lastRpe !== undefined && lastRpe > 8.5 ? 'All reps done, but the last set was RPE ' + lastRpe + '. Repeat until it’s 8.5 or easier.' : 'Match the load on every set.'
+        : lastRpe !== undefined && lastRpe > cap ? (single ? 'Single made, but at RPE ' : 'All reps done, but the last set was RPE ') + lastRpe + '. Repeat until it’s ' + cap + ' or easier.' : 'Match the load on every set.'
     void hardest; void uniform
   } else {
     // Rep-range lift: add reps to the top of the range, then add the smallest load.
@@ -168,8 +171,8 @@ export function nextTarget(pe: PlanExercise, planUnit: Unit, unit: Unit, history
   if (target.load && !(gym && gym.unit === unit && isBarbell(pe.name))) { const g = unit === 'lb' ? 2.5 : 1.25; target = { ...target, load: round(Math.round(target.load / g) * g, 2) } }
   const cue = !target.load ? (target.repsMax ? 'Work up to ' + target.repsMax + ' reps a set' : '')
     : target.repsMax ? 'Add ' + step + ' ' + unit + ' once every set reaches ' + target.repsMax + ' reps'
-      : target.sets * target.reps === 1 ? 'Next +' + step + ' ' + unit + ' after a single at RPE 8.5 or easier'
-        : 'Next +' + step + ' ' + unit + ' once all ' + target.sets * target.reps + ' reps are done, last set RPE 8.5 or easier'
+      : target.sets * target.reps === 1 ? 'Next +' + step + ' ' + unit + ' after a single at RPE ' + rpeCap(target) + ' or easier'
+        : 'Next +' + step + ' ' + unit + ' once all ' + target.sets * target.reps + ' reps are done, last set RPE ' + rpeCap(target) + ' or easier'
   return { target, from: past, cue }
 }
 

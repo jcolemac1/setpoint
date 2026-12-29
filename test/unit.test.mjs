@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const r = await build({
-  stdin: { contents: "export * from './src/goals'; export { validCode, toProduct } from './src/barcode'; export { findRecords, findPRs } from './src/progression'", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export * from './src/goals'; export { validCode, toProduct } from './src/barcode'; export { findRecords, findPRs, review, nextTarget } from './src/progression'", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', write: false, define: { __WEB__: 'false' },
 })
 const file = join(mkdtempSync(join(tmpdir(), 'sp-')), 'logic.mjs')
@@ -228,4 +228,21 @@ test('milestones: round streaks once today counts, and landmark plan days', () =
   assert.deepEqual(W.milestoneOf({ current: 3, best: 9, todayCounts: false }, { n: 119, of: 119 }), { what: 'day', n: 119, of: 119 })
   assert.equal(W.waterGoal(52.8), 2500)
   assert.equal(W.waterGoal(112), 4000)
+})
+
+test('a heavy single at RPE 9 earns the next step, and work sets still stop at 8.5', () => {
+  const group = (sets, reps, load, rpe) => {
+    const type = sets * reps === 1 ? 'single' : 'working'
+    return { name: 'Bench press', rest: 0, target: { sets, reps, load, type }, sets: Array.from({ length: sets }, () => ({ type, load, reps, rpe, done: true })) }
+  }
+  const next = (...a) => G.review(group(...a), 'lb', undefined, 300).next.load
+  assert.equal(next(1, 1, 200, 9), 205, 'a single at RPE 9 moves up')
+  assert.equal(next(1, 1, 200, 9.5), 200, 'a single at RPE 9.5 repeats')
+  assert.equal(next(1, 1, 200, 7.5), 210, 'an easy single below the best jumps 10')
+  assert.equal(next(3, 3, 200, 8.5), 205, 'work sets at RPE 8.5 move up')
+  assert.equal(next(3, 3, 200, 9), 200, 'work sets at RPE 9 repeat')
+  const r = G.review(group(1, 1, 200, 9.5), 'lb', undefined)
+  assert.equal(r.reason, 'Single made, but at RPE 9.5. Repeat until it’s 9 or easier.')
+  const cue = G.nextTarget({ name: 'Bench press', sets: 1, reps: 1, load: 200, type: 'single', rest: 0 }, 'lb', 'lb', [], undefined).cue
+  assert.match(cue, /after a single at RPE 9 or easier/)
 })
